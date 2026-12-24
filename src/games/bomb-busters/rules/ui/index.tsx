@@ -1,8 +1,15 @@
 import type { ComponentType } from "react";
-import type { BBGame, Room } from "../../../../types";
+import type { BBGame, BBHandWire, Room } from "../../../../types";
 import {
   AudioTimerPanel,
   BatRadarPanel,
+  ForwichAction,
+  ForwichPanel,
+  GuessingGamePanel,
+  NoNumbersPanel,
+  OpenDeckPanel,
+  PickNumberPanel,
+  TokenDraftPanel,
   RedAlertAction,
   RedAlertPanel,
   DeadlyValuePanel,
@@ -20,11 +27,18 @@ export interface RulePanelProps {
   game: BBGame;
   room: Room;
   uid: string;
+  /** The viewer's own stands, for panels that check their wires (e.g. which number cards they can cut). */
+  hand?: BBHandWire[][];
   /**
-   * Ask the player to pick `count` uncut wires on any stand. Once they have, a `label` button
-   * confirms and calls `onDone` with the picks (its errors show on the board).
+   * Ask the player to pick `count` uncut wires on any stand (`ownOnly`: their own). Once they have, a
+   * `label` button confirms and calls `onDone` with the picks (its errors show on the board).
    */
-  requestPick?: (count: number, label: string, onDone: (picks: { uid: string; slot: number }[]) => Promise<void>) => void;
+  requestPick?: (
+    count: number,
+    label: string,
+    onDone: (picks: { uid: string; slot: number }[]) => Promise<void>,
+    options?: { ownOnly?: boolean },
+  ) => void;
 }
 
 /** Board widgets for rules that show something (sequence cards, timer, number card, roles…). */
@@ -40,9 +54,16 @@ export const RULE_PANELS: Record<string, ComponentType<RulePanelProps>> = {
   audioTimer: AudioTimerPanel,
   redAlert: RedAlertPanel,
   batRadar: BatRadarPanel,
+  tokenDraft: TokenDraftPanel,
+  forwich: ForwichPanel,
+  noNumbers: NoNumbersPanel,
+  pickNumber: PickNumberPanel,
+  guessingGame: GuessingGamePanel,
+  openDeck: OpenDeckPanel,
 };
 
 /** Rule-specific actions shown with Solo Cut / Reveal under Dual Cut on your turn. */
 export const RULE_ACTIONS: Record<string, ComponentType<RulePanelProps>> = {
   redAlert: RedAlertAction,
+  forwich: ForwichAction,
 };

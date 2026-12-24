@@ -1,10 +1,31 @@
 import { useEffect, useRef, useState } from "react";
+import type { BBDeclared } from "../../../../types";
+import { canRevealRed, describeDeclared, tokensLeft } from "../../engine";
 import { getMission } from "../../missions";
-import { checkTimeUp, chooseBatCutter, claimTurn, declareRedAlert, revealBatNumber } from "../../useBombBustersGame";
+import {
+  checkTimeUp,
+  chooseBatCutter,
+  claimTurn,
+  declareIdentify,
+  declareRedAlert,
+  flipNextNumber,
+  flipPickedNumber,
+  placeDraftedToken,
+  playGuessNumber,
+  reportSpokenNumber,
+  revealBatNumber,
+  skipPickTurn,
+  takeDraftedToken,
+} from "../../useBombBustersGame";
 import type { AudioTimerState } from "../audioTimer";
 import type { BatRadarState } from "../batRadar";
 import type { DeadlyValueState } from "../deadlyValue";
-import { ruleCanClaimTurn } from "../index";
+import type { ForwichState } from "../forwich";
+import { awaitingGuessCard, guessGiver, type GuessingGameState } from "../guessingGame";
+import { deadlyCheck, ruleCanClaimTurn } from "../index";
+import type { OpenDeckState } from "../openDeck";
+import { playableNumbers, visibleNumbers, type PickNumberState } from "../pickNumber";
+import { draftRecipient, draftTargets, type TokenDraftState } from "../tokenDraft";
 import type { TimerState } from "../timer";
 import { coverDone, type RedTapeState } from "../redTape";
 import type { RussianToolboxState } from "../russianToolbox";
@@ -245,6 +266,243 @@ export function BatRadarPanel({ game, room, uid, roomCode }: RulePanelProps) {
         <span className="bb-muted">
           {who(state.designated)} {state.designated === uid ? "cut" : "cuts"} a {state.current}
         </span>
+      )}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 25: anyone reports a number said out loud (two clicks, since it can't be undone). */
+export function NoNumbersPanel({ game, uid, roomCode }: RulePanelProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (game.phase !== "playing" && game.phase !== "resolving") return null;
+  return (
+    <div className="bb-rule-panel">
+      <span className="bb-label">🤫 No numbers aloud</span>
+      {confirming ? (
+        <>
+          <button
+            className="btn btn--danger btn--sm"
+            type="button"
+            onClick={() => {
+              setConfirming(false);
+              void reportSpokenNumber(roomCode, uid).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't advance the dial."));
+            }}
+          >
+            Advance the detonator
+          </button>
+          <button className="btn btn--ghost btn--sm" type="button" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button className="btn btn--danger btn--sm" type="button" onClick={() => setConfirming(true)}>
+          🗣️ Someone said a number
+        </button>
+      )}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 26: the 12 number cards; the active player flips a face-up one they can cut. */
+export function PickNumberPanel({ game, uid, roomCode, hand }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.pickNumber as PickNumberState | undefined;
+  if (!state || game.phase === "setup-info") return null;
+  const visible = visibleNumbers(game);
+  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap && state.current === null;
+  const playable = myTurn && hand ? playableNumbers(game, hand) : [];
+  const fail = (fallback: string) => (e: unknown) => setError(e instanceof Error ? e.message : fallback);
+  return (
+    <div className="bb-rule-panel" aria-label="Number cards">
+      <span className="bb-label">Number cards</span>
+      {Array.from({ length: 12 }, (_, i) => i + 1).map((value) => {
+        if (game.validated.includes(value)) return <NumberCard key={value} value="✓" state="done" />;
+        if (value === state.current) return <NumberCard key={value} value={value} state="current" />;
+        if (!visible.includes(value)) return <span key={value} className="bb-number-card bb-number-card--back" title="Face down" />;
+        return playable.includes(value) ? (
+          <button key={value} type="button" className="bb-number-card bb-number-card--pick" onClick={() => void flipPickedNumber(roomCode, uid, value).catch(fail("Couldn't flip the card."))}>
+            {value}
+          </button>
+        ) : (
+          <NumberCard key={value} value={value} />
+        );
+      })}
+      {myTurn && playable.length > 0 && <span className="bb-muted">Flip a card you can cut.</span>}
+      {myTurn && hand && playable.length === 0 && !canRevealRed(hand, deadlyCheck(game)) && (
+        <button className="btn btn--secondary btn--sm" type="button" onClick={() => void skipPickTurn(roomCode, uid).catch(fail("Couldn't skip."))}>
+          None match: skip my turn
+        </button>
+      )}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Missions 22 and 27: the info token draft after the first 2 yellow cuts. */
+export function TokenDraftPanel({ game, room, uid, roomCode, hand, requestPick }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.tokenDraft as TokenDraftState | undefined;
+  if (!state || state.status !== "drafting") return null;
+  const mode = getMission(game.missionId).rules.find((rule) => rule.id === "tokenDraft")?.params?.mode === "pick" ? "pick" : "give";
+  const who = (player: string) => (player === uid ? "You" : room.players[player]?.name ?? "Player");
+  const fail = (fallback: string) => (e: unknown) => setError(e instanceof Error ? e.message : fallback);
+  const values: BBDeclared[] = [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow"];
+  const chooser = state.holding ? null : state.queue[0];
+  const holding = state.holding;
+  const targets = holding?.uid === uid && hand ? draftTargets(game, uid, hand, holding.token) : [];
+  const tokenButton = (value: BBDeclared, enabled: boolean, key: string = String(value)) => (
+    <button
+      key={key}
+      type="button"
+      className={`btn btn--sm${value === "yellow" ? " bb-value--yellow" : ""}`}
+      disabled={!enabled}
+      onClick={() => void takeDraftedToken(roomCode, uid, value).catch(fail("Couldn't take the token."))}
+    >
+      {describeDeclared(value)}
+    </button>
+  );
+  return (
+    <div className="bb-rule-panel" aria-label="Info token draft">
+      <span className="bb-label">🎁 Token draft</span>
+      {mode === "pick" && state.offer.length > 0 && (
+        <span className="bb-rule-panel__step">
+          Face up:
+          {state.offer.map((value, index) =>
+            chooser === uid ? tokenButton(value, true, `${String(value)}-${index}`) : <NumberCard key={`${String(value)}-${index}`} value={describeDeclared(value)} />,
+          )}
+        </span>
+      )}
+      {chooser === uid && mode === "give" && (
+        <span className="bb-rule-panel__step">
+          Give {who(draftRecipient(game, uid, "give"))}:
+          {values.map((value) => tokenButton(value, tokensLeft(game, value) > 0))}
+        </span>
+      )}
+      {chooser && chooser !== uid && (
+        <span className="bb-muted">{who(chooser)} {mode === "give" ? "is choosing a token to give" : "is choosing a token"}…</span>
+      )}
+      {holding && holding.uid !== uid && (
+        <span className="bb-muted">
+          {who(holding.uid)} is placing the {describeDeclared(holding.token)} token…
+        </span>
+      )}
+      {holding?.uid === uid && targets.length > 0 && requestPick && (
+        <button
+          className="btn btn--sm"
+          type="button"
+          onClick={() => requestPick(1, `Place the ${describeDeclared(holding.token)} token`, (picks) => placeDraftedToken(roomCode, uid, picks[0].slot), { ownOnly: true })}
+        >
+          Place your {describeDeclared(holding.token)} token on a matching wire
+        </button>
+      )}
+      {holding?.uid === uid && hand && targets.length === 0 && (
+        <button className="btn btn--sm" type="button" onClick={() => void placeDraftedToken(roomCode, uid, null).catch(fail("Couldn't place the token."))}>
+          No {describeDeclared(holding.token)}: put it beside your stand
+        </button>
+      )}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 23: the face-up number and the shrinking equipment deck. */
+export function ForwichPanel({ game }: RulePanelProps) {
+  const state = game.ruleState.forwich as ForwichState | undefined;
+  if (!state) return null;
+  return (
+    <div className="bb-rule-panel">
+      <span className="bb-label">Cut together</span>
+      <NumberCard value={state.done ? "✓" : state.value} state={state.done ? "done" : "current"} />
+      <span className="bb-muted">
+        {state.done ? "Equipment unlocked" : `Equipment deck: ${state.deck.length} card${state.deck.length === 1 ? "" : "s"} left`}
+      </span>
+    </div>
+  );
+}
+
+/** Mission 23's special action, with the other cut actions: point at the four wires of the number. */
+export function ForwichAction({ game, uid, roomCode, requestPick }: RulePanelProps) {
+  const state = game.ruleState.forwich as ForwichState | undefined;
+  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
+  if (!state || state.done || !myTurn || !requestPick) return null;
+  return (
+    <button
+      className="btn btn--secondary btn--sm"
+      type="button"
+      onClick={() => requestPick(4, `Cut the four ${state.value}s`, (picks) => declareIdentify(roomCode, uid, picks))}
+    >
+      🔎 Identify all four {state.value}s
+    </button>
+  );
+}
+
+/** Mission 29: your own number cards (others are hidden), and the face-down card for this turn. */
+export function GuessingGamePanel({ game, room, uid, roomCode }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.guessingGame as GuessingGameState | undefined;
+  if (!state || state.over) return null;
+  const who = (player: string) => (player === uid ? "You" : room.players[player]?.name ?? "Player");
+  const giver = game.phase === "playing" ? guessGiver(game) : null;
+  const mustPlay = awaitingGuessCard(game) && giver === uid;
+  const mine = state.hands[uid] ?? [];
+  return (
+    <div className="bb-rule-panel" aria-label="Number cards">
+      <span className="bb-label">🔢 Your cards</span>
+      {mine.length === 0 && <span className="bb-muted">None</span>}
+      {mine.map((value, index) =>
+        mustPlay ? (
+          <button
+            key={`${value}-${index}`}
+            type="button"
+            className="bb-number-card bb-number-card--pick"
+            title={`Play the ${value} face down`}
+            onClick={() => void playGuessNumber(roomCode, uid, value).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't play the card."))}
+          >
+            {value}
+          </button>
+        ) : (
+          <NumberCard key={`${value}-${index}`} value={value} />
+        ),
+      )}
+      {state.played ? (
+        <span className="bb-rule-panel__step">
+          Face down from {who(state.played.by)}: <span className="bb-number-card bb-number-card--back" title="Face-down number card" />
+        </span>
+      ) : (
+        game.phase === "playing" &&
+        giver && <span className="bb-muted">{mustPlay ? `Play a card face down for ${who(game.turn)}'s turn.` : `${who(giver)} plays a card face down…`}</span>
+      )}
+      <span className="bb-muted">
+        {game.playerOrder
+          .filter((player) => player !== uid)
+          .map((player) => `${who(player)}: ${(state.hands[player] ?? []).length}`)
+          .join(" · ")}
+        {` · Deck: ${state.deck.length}`}
+      </span>
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 30: the number deck anyone flips when the audio says to. */
+export function OpenDeckPanel({ game, uid, roomCode }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.openDeck as OpenDeckState | undefined;
+  if (!state) return null;
+  const live = game.phase === "playing" || game.phase === "resolving";
+  const latest = state.flipped[state.flipped.length - 1];
+  return (
+    <div className="bb-rule-panel" aria-label="Number cards">
+      <span className="bb-label">🃏 Number card</span>
+      {latest === undefined ? <span className="bb-muted">None flipped yet</span> : <NumberCard value={latest} state="current" />}
+      {state.flipped.length > 1 && <span className="bb-muted">Before: {state.flipped.slice(0, -1).reverse().slice(0, 6).join(", ")}</span>}
+      {live && (
+        <button className="btn btn--secondary btn--sm" type="button" onClick={() => void flipNextNumber(roomCode, uid).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't flip."))}>
+          Flip the next card ({state.deck.length > 0 ? `${state.deck.length} left` : "reshuffles"})
+        </button>
       )}
       {error && <span className="bb-muted">{error}</span>}
     </div>

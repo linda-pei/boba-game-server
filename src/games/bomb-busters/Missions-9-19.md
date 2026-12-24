@@ -90,7 +90,7 @@ Every hook is optional (see `rules/types.ts`). The engine and actions call the f
 | `describe` + `RULE_PANELS` | Rendering | Everyone | All: the rule summary line and board widget (`rules/ui/`) |
 
 Multi-step actions that a hook can't express live in `useBombBustersGame.ts`, using pure helpers from the rule module:
-- **Red Alert (13):** `declareRedAlert` cuts the caller's own picks; each other owner's client then runs `resolveRedAlertAsOwner`. Panels pick wires on any stand with `requestPick(count, onDone)`.
+- **Red Alert (13):** `declareRedAlert` cuts the caller's own picks; each other owner's client then runs `resolveGroupCutAsOwner` (shared with mission 23). Panels pick wires on any stand with `requestPick(count, onDone)`.
 - **Bat turn (18):** `revealBatNumber` (→ `revealBatCard`) turns up the number card and runs the radar; each client answers it as usual; `chooseBatCutter` (→ `designateBatCutter`) moves `game.turn` to a player who answered yes, who then takes a normal Dual or Solo Cut of that value.
 
 The existing missions 1–8 have `rules: []`, so the refactor is behavior-neutral for them.

@@ -261,6 +261,24 @@ button.bb-wire.bb-wire--cut:disabled { opacity: 0.35; }
 .bb-info--empty { visibility: hidden; }
 .bb-info--blue { background: var(--surface-2); border: 1px solid var(--bb-blue); color: var(--bb-blue); }
 .bb-info--yellow { background: var(--bb-yellow); color: var(--bb-shell-dark); }
+/* Even/odd and ×N tokens say nothing about the wire's color. */
+.bb-info--neutral { padding: 0 3px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--ink); }
+/* Mission 20's X wire: a badge on the wire's corner. */
+.bb-x-mark {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.6rem;
+  font-weight: 900;
+  pointer-events: none;
+}
 
 /* ---- Actions ---- */
 .bb-cut { display: grid; gap: 0.6rem; margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px dashed var(--border); }
@@ -365,6 +383,9 @@ button.bb-wire.bb-wire--cut:disabled { opacity: 0.35; }
 }
 .bb-number-card--current { border-color: var(--accent-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 25%, transparent); }
 .bb-number-card--done { border-color: var(--accent-secondary); color: var(--accent-secondary); opacity: 0.8; }
+.bb-number-card--back { background: repeating-linear-gradient(45deg, var(--surface-2), var(--surface-2) 4px, var(--surface) 4px, var(--surface) 8px); }
+button.bb-number-card--pick { cursor: pointer; border-color: var(--accent-secondary); }
+button.bb-number-card--pick:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-secondary) 30%, transparent); }
 .bb-number-card--danger { border-color: var(--bb-red); background: color-mix(in srgb, var(--bb-red) 15%, var(--surface)); color: var(--bb-red); }
 .bb-equipment__card--face-down { opacity: 0.75; border-style: dashed; }
 .bb-tag--role { border-color: var(--accent-primary); color: var(--accent-primary); }
