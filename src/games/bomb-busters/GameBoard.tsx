@@ -1012,7 +1012,8 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                   {rulePick.picks.length} of {rulePick.count} wire{rulePick.count === 1 ? "" : "s"} picked
                 </span>
                 {rulePick.picks.length === rulePick.count && (
-                  <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={confirmRulePick}>
+                  // Picks on any stand can explode the bomb (Red Alert, Identify); placing on your own can't.
+                  <button type="button" className={`btn btn--sm${rulePick.ownOnly ? "" : " btn--danger"}`} disabled={busy} onClick={confirmRulePick}>
                     {rulePick.label}
                   </button>
                 )}
