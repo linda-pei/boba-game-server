@@ -22,8 +22,9 @@ dist-ssr
 # Firebase local cache
 .firebase/
 
-# Claude Code
-.claude/
+# Claude Code (project skills are shared; local settings aren't)
+.claude/*
+!.claude/skills/
 
 # Editor directories and files
 .vscode/*
