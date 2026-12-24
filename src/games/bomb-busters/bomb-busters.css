@@ -366,7 +366,9 @@ button.bb-wire.bb-wire--cut:disabled { opacity: 0.35; }
 .bb-rule-line { margin-top: 0.2rem; color: var(--ink); font-size: 0.82rem; font-weight: 600; }
 .bb-equipment__number--yellow { background: var(--bb-yellow); color: var(--bb-shell-dark); }
 .bb-rule-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
-.bb-rule-panel__step { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); }
+.bb-rule-panel__step { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); }
+/* Long options (mission 34's constraint list) mustn't push the panel past a phone screen. */
+.bb-rule-panel .bb-select { max-width: 100%; min-width: 0; }
 .bb-rule-panel__arrow { color: var(--ink-soft); font-weight: 900; }
 .bb-number-card {
   display: grid;
