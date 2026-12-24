@@ -135,7 +135,8 @@ From mission 31 on, missions use all 48 blue wires, one equipment card per playe
     - **Yellow:** it's cut, and the dial moves back 1 (up to 5 spaces from the skull).
     - **Red:** the bomb explodes.
     - **Blue:** an info token goes on it, and the dial advances 1.
-  - **Skip:** a player whose only uncut wires are their own tripwire and reds skips their turn.
+  - **Skip:** a player whose only uncut wires are their own tripwire and reds may skip their turn. As built, the tripwire action stays available to them too. A forced skip would deadlock: once every blue is cut, nobody could find the last tripwires.
+  - **Stranded tripwire:** if a player's tripwire is the last thing left and nobody else has wires, it can never be found, and the mission is lost. Find tripwires early.
 - **33, 40, 42:** mission data only, using the existing modules.
 
 ## FAQ fixes for missions already built
@@ -151,22 +152,33 @@ The FAQ shows these differences from what the app does today. They come first, a
    - **Coffee Mug:** the active player takes the face-down card, so the dial can't advance. To do that, the Coffee Mug runs the rules' end-of-turn effects through a shared `endTurnEffects`.
 6. **Token supply (22, 27):** a token in front of a cut wire can be reused, so `tokensLeft` ignores those.
 
-## Implementation order
+## Status
 
-0. **FAQ fixes** above (item 4 lands with step 2).
-1. **Data-only missions:** 33, 40, 42. Split `randomSetupToken` out of `redAlert`.
-2. **Constraint framework:** the card table, `constraintFor`, the new hooks (`canPointAt`, `canSoloCut`, `wrongGuessDial`, `"double"`), `legalCuts`, and the "can't play" action. Unit-test each card.
-3. **Shared constraints:** 32, then 37 (the per-round skip tracking).
-4. **31:** the ordered pick during setup, plus flip-down.
-5. **34:** the weakest link, accusations and the reveal.
-6. **35:** `xWire` params and the yellow lock.
-7. **36:** `pointedSequence`.
-8. **39:** generalize `forwich` to a number deck, plus the post-identify deal.
-9. **41:** tripwires.
-10. **38:** the flipped wire, including hiding its value in the captain's UI.
-11. **Testing:** extend the rule-aware simulation to every mission and add unit tests per rule. Then manual playthroughs.
+All of 31–42 are implemented, along with the FAQ fixes, including the mission 9/16 "can't play" explosion.
 
-None of this should need a `firestore.rules` change. If one does, it stops for review.
+**Framework as built:**
+- `rules/constraints.ts` holds the card table.
+- New hooks: `constraintFor`, `canPointAt`, `isLockedSlot`, `cantPlay` (`label`, `allowed`, `apply`) and `identifyValue`.
+- Folds: `activeConstraint`, `ruleCanPointAt`, `ruleLockedSlot`, `ruleCanSolo`, `ruleCanUseDoubleDetector`, `ruleFailDial`, `ruleFailPlacesToken`, `hasLegalMove`, `cantPlayOption` / `applyCantPlay` and `ruleIdentifyValue`.
+- `ruleCanCut` and `ruleCanUseEquipment` now include the active constraint.
+- The "can't play" button shows under your stand on your turn, only when a rule offers it.
+
+**Rule modules:**
+- 31 `chosenConstraints`
+- 32, 37 `sharedConstraint`
+- 33 `parityTokens`
+- 34 `weakestLink`
+- 35 `xWire` (`color: "blue"`, `lockedUntilYellow`)
+- 36 `pointedSequence`
+- 38 `flippedWire`
+- 39 `nobleWires` + `randomSetupToken`
+- 40 `countTokens` + `captainNoSetupToken`
+- 41 `tripwires` + `randomSetupToken`
+- 42 `audioTimer`
+
+Mission 34 has `minPlayers: 3`, and the lobby enforces it.
+
+**Tests:** unit tests per rule and per constraint card. The rule-aware simulation wins every mission 9–42 at every allowed player count. To do that, its team advances sequences first (36), the captain swaps constraints (32), the team skips stuck rounds (37), and it finds tripwires early (41). Manual playthroughs are still to do.
 
 ## Decisions
 

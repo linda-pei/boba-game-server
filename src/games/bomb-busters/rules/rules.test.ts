@@ -1,17 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { BBDeclared, BBGame } from "../../../types";
-import { canRevealRed, drawExtraEquipment, finishTurn, resolveDualCut, soloCutIndices, tokensLeft } from "../engine";
+import { canRevealRed, drawExtraEquipment, finishTurn, flatWires, placeInfoToken, resolveDualCut, soloCutIndices, tokensLeft, unwrapPublic } from "../engine";
 import { MISSIONS, getMission } from "../missions";
 import {
   buildMissionWithRules,
   cutWithRules,
+  activeConstraint,
+  applyCantPlay,
+  cantPlayOption,
+  hasLegalMove,
   deadlyCheck,
   endTurnEffects,
   finishTurnWithRules,
   ruleCanClaimTurn,
   ruleCanCut,
+  ruleCanPointAt,
   ruleCanReveal,
+  ruleCanSolo,
+  ruleIdentifyValue,
+  ruleLockedSlot,
+  ruleCanUseDoubleDetector,
   ruleCanUseEquipment,
+  ruleFailDial,
+  ruleFailPlacesToken,
   ruleLossReason,
   startPlayWithRules,
   ruleEquipmentFaceDown,
@@ -28,6 +39,14 @@ import type { RedAlertState } from "./redAlert";
 import type { SecretRoleState } from "./secretRole";
 import type { DeadlyValueState } from "./deadlyValue";
 import type { ForwichState } from "./forwich";
+import { pickConstraint, type ChosenConstraintsState } from "./chosenConstraints";
+import type { ConstraintId } from "./constraints";
+import { flippedIndex, isFlippedSlot } from "./flippedWire";
+import { nobleTargets, placeNobleToken, type NobleWiresState } from "./nobleWires";
+import { accuseWeakestLink, type WeakestLinkState } from "./weakestLink";
+import { placeArrow, sequenceCurrent, type PointedSequenceState } from "./pointedSequence";
+import { rewindForTripwire } from "./tripwires";
+import { sharedConstraint, swapConstraint, type SharedConstraintState } from "./sharedConstraint";
 import { flipOpenDeck, type OpenDeckState } from "./openDeck";
 import { awaitingGuessCard, guessGiver, playGuessCard, type GuessingGameState } from "./guessingGame";
 import { flipNumberCard, playableNumbers, type PickNumberState } from "./pickNumber";
@@ -512,6 +531,233 @@ describe("missions 20–30", () => {
   });
 });
 
+describe("missions 31–42", () => {
+  const playing = (game: BBGame): BBGame => ({ ...game, phase: "playing" });
+  const withShared = (game: BBGame, current: ConstraintId | null): BBGame => ({
+    ...game,
+    ruleState: { ...game.ruleState, sharedConstraint: { ...(game.ruleState.sharedConstraint as SharedConstraintState), current } },
+  });
+  const cutAll = (stands: BBGame["stands"][string]) => stands.map((stand) => ({ slots: stand.slots.map((slot) => ({ ...slot, cut: true })) }));
+
+  it("constraint cards: numbers (yellow always allowed), pointing, Solo, equipment, fail token and dial", () => {
+    const base = playing(buildMissionWithRules(["a", "b", "c"], getMission(32), seeded(1)).game);
+    expect(ruleCanCut(withShared(base, "A"), 4)).toBeNull();
+    expect(ruleCanCut(withShared(base, "A"), 5)).toMatch(/Constraint A/);
+    expect(ruleCanCut(withShared(base, "A"), "yellow")).toBeNull();
+    expect(ruleCanCut(withShared(base, "F"), 6)).toMatch(/Constraint F/);
+    expect(ruleCanCut(withShared(base, "F"), 10)).toBeNull();
+    expect(ruleCanSolo(withShared(base, "K"))).toMatch(/Constraint K/);
+    expect(ruleCanUseEquipment(withShared(base, "G"), "b", 6)).toMatch(/Constraint G/);
+    expect(ruleCanUseDoubleDetector(withShared(base, "G"), "b")).toMatch(/Constraint G/);
+    expect(ruleCanUseEquipment(withShared(base, "H"), "b", 4)).toMatch(/Constraint H/);
+    expect(ruleCanUseEquipment(withShared(base, "H"), "b", 6)).toBeNull();
+    expect(ruleFailPlacesToken(withShared(base, "H"), "a")).toBe(false);
+    expect(ruleFailDial(withShared(base, "L"), "a")).toBe(2);
+    expect(ruleFailDial(withShared(base, null), "a")).toBe(1);
+    // I / J: the rightmost / leftmost uncut wire of a teammate's stand.
+    const stand = flatWires(unwrapPublic(base.stands).b);
+    expect(ruleCanPointAt(withShared(base, "I"), "b", stand.length - 1)).toMatch(/Constraint I/);
+    expect(ruleCanPointAt(withShared(base, "I"), "b", 0)).toBeNull();
+    expect(ruleCanPointAt(withShared(base, "J"), "b", 0)).toMatch(/Constraint J/);
+    const marked = placeInfoToken(base, "b", 1, { color: "blue", value: 3 });
+    expect(ruleCanPointAt(withShared(marked, "H"), "b", 1)).toMatch(/Constraint H/);
+  });
+
+  it("FAQ 9/16: a player with nothing they may cut yet can only declare it, and the bomb explodes", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(9), seeded(2));
+    const { cards } = built.game.ruleState.sequence as SequenceState;
+    const later = cards[2];
+    const hand = [[{ id: "B-x", color: "blue" as const, sortKey: later, cut: false }]];
+    const game = playing(built.game);
+    expect(cantPlayOption(game, "a", hand)).toMatch(/can't cut/);
+    expect(applyCantPlay(game, "a", hand).game.phase).toBe("mission-lost");
+    // With a cut available, there's no "can't play".
+    expect(hasLegalMove(game, "a", built.hands.a)).toBe(true);
+    expect(cantPlayOption(game, "a", built.hands.a)).toBeNull();
+  });
+
+  it("31: constraints are picked in order; a player who can't follow theirs flips it face down", () => {
+    let game = playing(buildMissionWithRules(["a", "b", "c"], getMission(31), seeded(3)).game);
+    expect(ruleCanCut(game, 4)).toMatch(/picked a constraint/);
+    expect(() => pickConstraint(game, "b", "A")).toThrow(/not your turn/);
+    game = pickConstraint(pickConstraint(pickConstraint(game, "a", "A"), "b", "C"), "c", "E");
+    expect(activeConstraint(game, "a")?.id).toBe("A");
+    expect(ruleCanCut(game, 3)).toMatch(/Constraint A/);
+    const odd = [[{ id: "B3", color: "blue" as const, sortKey: 3, cut: false }]];
+    expect(cantPlayOption(game, "a", odd)).toMatch(/flip/);
+    game = applyCantPlay(game, "a", odd).game;
+    expect(activeConstraint(game, "a")).toBeNull();
+    expect(ruleCanCut(game, 3)).toBeNull();
+  });
+
+  it("32: only the captain swaps, once per turn; an empty deck means no constraint", () => {
+    let game = playing(buildMissionWithRules(["a", "b", "c"], getMission(32), seeded(4)).game);
+    const first = (game.ruleState.sharedConstraint as SharedConstraintState).current;
+    expect(() => swapConstraint(game, "b")).toThrow(/captain/);
+    game = swapConstraint(game, "a");
+    expect((game.ruleState.sharedConstraint as SharedConstraintState).current).not.toBe(first);
+    expect(() => swapConstraint(game, "a")).toThrow(/already/);
+    game = finishTurnWithRules(game, "a");
+    expect((game.ruleState.sharedConstraint as SharedConstraintState).swapped).toBe(false);
+    const empty = { ...game, ruleState: { ...game.ruleState, sharedConstraint: { deck: [], current: "A", swapped: false, skips: 0 } } };
+    expect(activeConstraint(swapConstraint(empty, "a"), "b")).toBeNull();
+  });
+
+  it("37: the card changes when a value's 4 wires are cut, and after a whole round of skips (dial +1)", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(37), seeded(5));
+    let game = playing(built.game);
+    const before = game.ruleState.sharedConstraint as SharedConstraintState;
+    ["a", "b", "c"].forEach((uid) =>
+      built.hands[uid].flat().forEach((wire, index) => {
+        if (wire.color === "blue" && wire.sortKey === 1) game = cutWithRules(game, uid, index, wire);
+      }),
+    );
+    expect((game.ruleState.sharedConstraint as SharedConstraintState).current).toBe(before.deck[0]);
+    const skip = (g: BBGame, uid: string) => {
+      const result = sharedConstraint.cantPlay!.apply(uid, { game: g, params: { mode: "progress" }, state: g.ruleState.sharedConstraint as SharedConstraintState });
+      return { ...(result.game ?? g), ruleState: { ...(result.game ?? g).ruleState, sharedConstraint: result.state } };
+    };
+    game = skip(skip(game, "a"), "b");
+    expect(game.dial.wrongGuesses).toBe(0);
+    game = skip(game, "c");
+    expect(game.dial.wrongGuesses).toBe(1);
+    expect((game.ruleState.sharedConstraint as SharedConstraintState).current).toBe(before.deck[1]);
+  });
+
+  it("34: needs 3 players; only the weakest link's constraint applies; accusations and the reveal", () => {
+    expect(() => buildMissionWithRules(["a", "b"], getMission(34), seeded(1))).toThrow(/at least 3/);
+    let game = playing(buildMissionWithRules(["a", "b", "c"], getMission(34), seeded(6)).game);
+    const state = game.ruleState.weakestLink as WeakestLinkState;
+    expect(Object.values(game.characters).every((character) => character.removed)).toBe(true);
+    const others = game.playerOrder.filter((uid) => uid !== state.weakest);
+    others.forEach((uid) => expect(activeConstraint(game, uid)).toBeNull());
+    expect(activeConstraint(game, state.weakest)?.id).toBe(state.constraints[state.weakest]);
+
+    const accuser = game.turn === state.weakest ? others[0] : game.turn;
+    game = { ...game, turn: accuser };
+    const innocent = game.playerOrder.find((uid) => uid !== accuser && uid !== state.weakest)!;
+    const wrong = accuseWeakestLink(game, accuser, innocent, "A");
+    expect(wrong.right).toBe(false);
+    expect(wrong.game.dial.wrongGuesses).toBe(1);
+    expect(() => accuseWeakestLink(wrong.game, accuser, state.weakest, state.constraints[state.weakest])).toThrow(/already/);
+    if (accuser !== state.weakest) {
+      const right = accuseWeakestLink(game, accuser, state.weakest, state.constraints[state.weakest]);
+      expect(right.right).toBe(true);
+      expect(activeConstraint(right.game, state.weakest)).toBeNull();
+      expect(Object.values(right.game.characters).some((character) => character.removed)).toBe(false);
+    }
+  });
+
+  it("35: each stand's X wire is blue, and can't be cut until the yellows are", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(35), seeded(7));
+    let game = playing(built.game);
+    built.hands.b.forEach((stand) => expect(stand[stand.length - 1].color).toBe("blue"));
+    const xSlot = flatWires(unwrapPublic(game.stands).b).findIndex((slot) => slot.mark === "x");
+    expect(ruleCanPointAt(game, "b", xSlot)).toMatch(/yellow/);
+    expect(ruleLockedSlot(game, "b", xSlot)).toBe(true);
+    game = { ...game, cutCounts: { ...game.cutCounts, yellow: game.wireTotals.yellow } };
+    expect(ruleCanPointAt(game, "b", xSlot)).toBeNull();
+    expect(ruleLockedSlot(game, "b", xSlot)).toBe(false);
+  });
+
+  it("36: the captain places the arrow; values go in arrow order; after 2 cuts the card leaves", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(36), seeded(8));
+    let game = playing(built.game);
+    const { cards } = game.ruleState.pointedSequence as PointedSequenceState;
+    expect(ruleCanCut(game, cards[0])).toMatch(/sequence card/);
+    expect(() => placeArrow(game, "b", true)).toThrow(/not your turn/);
+    game = placeArrow(game, "a", false);
+    const last = cards[4];
+    expect(ruleCanCut(game, cards[0])).toMatch(new RegExp(`cut the ${last}s first`));
+    expect(ruleCanCut(game, last)).toBeNull();
+    const off = Array.from({ length: 12 }, (_, i) => i + 1).find((value) => !cards.includes(value))!;
+    expect(ruleCanCut(game, off)).toBeNull();
+    let cutCount = 0;
+    ["a", "b", "c"].forEach((uid) =>
+      built.hands[uid].flat().forEach((wire, index) => {
+        if (cutCount < 2 && wire.color === "blue" && wire.sortKey === last) {
+          game = cutWithRules(game, uid, index, wire);
+          cutCount += 1;
+        }
+      }),
+    );
+    const state = game.ruleState.pointedSequence as PointedSequenceState;
+    expect(state.cards).toEqual(cards.slice(0, 4));
+    expect(state.choosing).toBe(game.turn);
+  });
+
+  it("38: the captain's flipped wire faces the team; only the captain can cut it", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(38), seeded(9));
+    const game = playing(built.game);
+    const captainSlots = unwrapPublic(game.stands).a;
+    const flipped = flippedIndex(game, "a");
+    const last = captainSlots[captainSlots.length - 1];
+    expect(flipped).toBe(flatWires(captainSlots).length - 1);
+    const wire = built.hands.a.flat()[flipped];
+    expect(last[last.length - 1].facing).toEqual({ color: wire.color, sortKey: wire.sortKey });
+    expect(ruleCanPointAt({ ...game, turn: "b" }, "a", flipped)).toMatch(/Only the captain/);
+    expect(ruleLockedSlot(game, "a", flipped)).toBe(true);
+    // A teammate whose only possible cut is the flipped wire skips, and the dial advances.
+    const alone = { ...game, turn: "b", stands: { ...game.stands, c: cutAll(game.stands.c), a: game.stands.a.map((stand) => ({ slots: stand.slots.map((slot) => (slot.mark ? slot : { ...slot, cut: true })) })) } };
+    const bHand = [[{ id: "B5x", color: "blue" as const, sortKey: 5, cut: false }]];
+    expect(cantPlayOption(alone, "b", bHand)).toMatch(/flipped/);
+    expect(applyCantPlay(alone, "b", bHand).game.dial.wrongGuesses).toBe(1);
+    expect(cantPlayOption({ ...alone, turn: "a" }, "a", [[]])).toBeNull();
+  });
+
+  it("39: the number's 4 wires go together; a deck card per round; then the deck is dealt out as info", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(39), seeded(10));
+    let game = playing(built.game);
+    const state = game.ruleState.nobleWires as NobleWiresState;
+    expect(game.equipment).toEqual([]);
+    expect(state.deck).toHaveLength(8);
+    expect(ruleIdentifyValue(game)).toBe(state.value);
+    expect(ruleCanCut(game, state.value)).toMatch(/together/);
+    expect(setupInfoPolicy(game, "a").value).toEqual(expect.any(Number));
+    game = finishTurnWithRules(finishTurnWithRules(finishTurnWithRules(game, "a"), "b"), "c");
+    expect((game.ruleState.nobleWires as NobleWiresState).deck).toHaveLength(7);
+    ["a", "b", "c"].forEach((uid) =>
+      built.hands[uid].flat().forEach((wire, index) => {
+        if (wire.color === "blue" && wire.sortKey === state.value) game = cutWithRules(game, uid, index, wire);
+      }),
+    );
+    const done = game.ruleState.nobleWires as NobleWiresState;
+    expect(done.done).toBe(true);
+    expect(ruleIdentifyValue(game)).toBeNull();
+    expect(Object.values(done.dealt).flat().sort()).toEqual([...state.deck.slice(1)].sort());
+    const [card] = done.dealt.a;
+    const targets = nobleTargets(game, "a", built.hands.a, card);
+    const placed = placeNobleToken(game, "a", built.hands.a, card, targets[0] ?? null);
+    expect((placed.ruleState.nobleWires as NobleWiresState).dealt.a).not.toContain(card);
+  });
+
+  it("41: one tripwire per player (not the captain with 5), the dial one space from the skull, yellow can't be named", () => {
+    for (const players of [["a", "b"], ["a", "b", "c", "d", "e"]]) {
+      const built = buildMissionWithRules(players, getMission(41), seeded(11));
+      const yellows = (uid: string) => built.hands[uid].flat().filter((wire) => wire.color === "yellow").length;
+      expect(built.game.wireTotals.yellow).toBe(Math.min(players.length, 4));
+      expect(players.map(yellows)).toEqual(players.length === 5 ? [0, 1, 1, 1, 1] : [1, 1]);
+      expect(built.game.dial.limit - built.game.dial.wrongGuesses).toBe(1);
+      expect(ruleCanCut(playing(built.game), "yellow")).toMatch(/tripwire/);
+      expect(built.game.equipment.map((card) => card.id)).not.toContain(13);
+    }
+    const game = playing(buildMissionWithRules(["a", "b", "c"], getMission(41), seeded(12)).game);
+    expect(rewindForTripwire(game).wrongGuesses).toBe(game.dial.wrongGuesses - 1);
+    // Only a tripwire and reds left, and nobody else has wires: it can't be found.
+    const tripwireOnly = [[{ id: "Y", color: "yellow" as const, sortKey: 2.1, cut: false }]];
+    const alone = { ...game, stands: { ...game.stands, b: cutAll(game.stands.b), c: cutAll(game.stands.c) } };
+    expect(applyCantPlay(alone, "a", tripwireOnly).game.phase).toBe("mission-lost");
+    expect(applyCantPlay(game, "a", tripwireOnly).endTurn).toBe(true);
+  });
+
+  it("33, 40 and 42 reuse even/odd tokens, ×N tokens and the audio track", () => {
+    const g33 = buildMissionWithRules(["a", "b", "c"], getMission(33), seeded(1)).game;
+    expect(ruleInfoToken(g33, { id: "B4", color: "blue", sortKey: 4 }, [])).toEqual({ parity: "even" });
+    expect(buildMissionWithRules(["a", "b"], getMission(40), seeded(1)).game.setupDone).toEqual(["a"]);
+    expect(String(getMission(42).rules[0].params?.url)).toMatch(/Mission-42\.mp3/);
+  });
+});
+
 describe("rule-aware mission simulation", () => {
   // An all-knowing team that only takes moves the rules allow: Reveal (red/deadly), else a legal
   // Solo Cut, else a correct legal Dual Cut; a player with no legal move passes.
@@ -524,7 +770,15 @@ describe("rule-aware mission simulation", () => {
     const freeTurns = getMission(missionId).rules.some((rule) => rule.id === "freeTurns");
     const endTurn = (g: BBGame, actor: string) => (freeTurns ? finishTurn(g, actor) : finishTurnWithRules(g, actor));
     const holds = (p: string, value: BBDeclared) => hands[p].flat().some((w) => !w.cut && resolveDualCut([w], value).result === "success");
-    for (let guard = 0; guard < 600 && game.phase === "playing"; guard += 1) {
+    // Mission 31: everyone picks a constraint card, in order.
+    while ((game.ruleState.chosenConstraints as ChosenConstraintsState | undefined)?.queue.length) {
+      const state = game.ruleState.chosenConstraints as ChosenConstraintsState;
+      game = pickConstraint(game, state.queue[0], state.offer[0]);
+    }
+    for (let guard = 0; guard < 900 && game.phase === "playing"; guard += 1) {
+      // Mission 36: place the sequence card at the start whenever it's needed.
+      const arrow = game.ruleState.pointedSequence as PointedSequenceState | undefined;
+      if (arrow?.choosing) game = placeArrow(game, arrow.choosing, true);
       // Missions 22 & 27: hand out the drafted tokens (give each one to someone who holds it).
       while (isDrafting(game)) {
         const draft = game.ruleState.tokenDraft as TokenDraftState;
@@ -600,13 +854,33 @@ describe("rule-aware mission simulation", () => {
         game = endTurn(game, uid);
         continue;
       }
-      const allowed = [...new Set(flat.filter((w) => !w.cut && !deadly(w)).map((w): BBDeclared => (w.color === "yellow" ? "yellow" : w.sortKey)))].filter(
-        (value) => !ruleCanCut(game, value),
-      );
+      // Wires this player may cut themselves: not locked (35's X wire), except the captain's flipped wire (38).
+      const mySlots = unwrapPublic(game.stands)[uid];
+      const ownUsable = (index: number) => !ruleLockedSlot(game, uid, index) || isFlippedSlot(mySlots, index);
+      const allowed = [
+        ...new Set(flat.filter((w, i) => !w.cut && !deadly(w) && ownUsable(i)).map((w): BBDeclared => (w.color === "yellow" ? "yellow" : w.sortKey))),
+      ].filter((value) => !ruleCanCut(game, value));
       // Mission 29: avoid cutting the face-down card's value when there's another choice.
       const played = (game.ruleState.guessingGame as GuessingGameState | undefined)?.played?.value;
-      const values = allowed.some((value) => value !== played) ? allowed.filter((value) => value !== played) : allowed;
-      const solo = values.map((value) => soloCutIndices(mine, value, game.wireTotals, game.cutCounts)).find(Boolean);
+      const unplayed = allowed.some((value) => value !== played) ? allowed.filter((value) => value !== played) : allowed;
+      // Missions 9, 16, 36: cut the value the sequence is waiting on first, so nobody gets stuck (FAQ: stuck explodes).
+      const seq = game.ruleState.sequence as SequenceState | undefined;
+      const pointed = game.ruleState.pointedSequence as PointedSequenceState | undefined;
+      const due = seq ? seq.cards[seq.index] : pointed ? sequenceCurrent(pointed) : undefined;
+      const values = [...unplayed].sort((a, b) => Number(b === due) - Number(a === due));
+      // Mission 41: find teammates' tripwires first (each moves the dial back), so none is left stranded.
+      const tripwire =
+        game.ruleState.tripwires
+          ? players.filter((p) => p !== uid).flatMap((p) => hands[p].flat().flatMap((w, i) => (!w.cut && w.color === "yellow" ? [{ p, i }] : [])))[0]
+          : undefined;
+      if (tripwire) {
+        cut(tripwire.p, tripwire.i);
+        game = endTurn({ ...game, dial: rewindForTripwire(game) }, uid);
+        continue;
+      }
+      const solo = ruleCanSolo(game)
+        ? undefined
+        : values.map((value) => soloCutIndices(mine, value, game.wireTotals, game.cutCounts)).find((indices) => indices?.every(ownUsable));
       if (solo) {
         solo.forEach((index) => cut(uid, index));
         game = endTurn(game, uid);
@@ -615,18 +889,41 @@ describe("rule-aware mission simulation", () => {
       let moved = false;
       done: for (const value of values) {
         for (const target of players.filter((p) => p !== uid)) {
-          const t = hands[target].flat().findIndex((w) => !w.cut && resolveDualCut([w], value, deadly).result === "success");
+          const t = hands[target].flat().findIndex((w, i) => !w.cut && resolveDualCut([w], value, deadly).result === "success" && !ruleCanPointAt(game, target, i));
           if (t === -1) continue;
           cut(target, t);
-          cut(uid, flat.findIndex((w) => !w.cut && resolveDualCut([w], value, deadly).result === "success"));
+          cut(uid, flat.findIndex((w, i) => !w.cut && resolveDualCut([w], value, deadly).result === "success" && ownUsable(i)));
           moved = true;
           break done;
         }
       }
-      // Mission 23: with nothing else to cut, identify the number's four wires at once.
-      const forwichState = game.ruleState.forwich as ForwichState | undefined;
-      if (!moved && forwichState && !forwichState.done) {
-        players.forEach((owner) => hands[owner].flat().forEach((w, index) => w.color === "blue" && w.sortKey === forwichState.value && !w.cut && cut(owner, index)));
+      // Missions 23, 39: with nothing else to cut, identify the number's four wires at once.
+      const identify = ruleIdentifyValue(game);
+      if (!moved && identify !== null) {
+        players.forEach((owner) => hands[owner].flat().forEach((w, index) => w.color === "blue" && w.sortKey === identify && !w.cut && cut(owner, index)));
+        moved = true;
+      }
+      // Missions 32, 37: with no sure cut under the shared constraint, the captain swaps it (32), or
+      // the player skips as if they couldn't play (37), so a stuck round changes the card.
+      const shared = game.ruleState.sharedConstraint as SharedConstraintState | undefined;
+      if (!moved && shared && shared.current !== null) {
+        const mode = getMission(missionId).rules.find((rule) => rule.id === "sharedConstraint")!.params!.mode as "captain" | "progress";
+        if (mode === "captain" && !shared.swapped) {
+          game = swapConstraint(game, game.captain);
+          continue;
+        }
+        if (mode === "progress") {
+          const result = sharedConstraint.cantPlay!.apply(uid, { game, params: { mode }, state: shared });
+          const next = result.game ?? game;
+          game = endTurn({ ...next, ruleState: { ...next.ruleState, sharedConstraint: result.state } }, uid);
+          continue;
+        }
+      }
+      // No allowed cut: the mission's "can't play" (flip the constraint, skip, …). Flipping keeps the turn.
+      if (!moved && cantPlayOption(game, uid, mine)) {
+        const result = applyCantPlay(game, uid, mine);
+        game = result.endTurn ? endTurn(result.game, uid) : result.game;
+        continue;
       }
       game = endTurn(game, uid);
     }
@@ -636,6 +933,7 @@ describe("rule-aware mission simulation", () => {
   it("missions 9+ can be won at every player count without ever cutting a deadly wire", () => {
     for (const mission of MISSIONS.filter((m) => m.rules.length > 0)) {
       for (const players of [["a", "b"], ["a", "b", "c"], ["a", "b", "c", "d"], ["a", "b", "c", "d", "e"]]) {
+        if (players.length < (mission.minPlayers ?? 2)) continue;
         const game = play(mission.id, players, mission.id * 11 + players.length);
         expect(game.phase, `mission ${mission.id}, ${players.length} players`).toBe("mission-won");
       }

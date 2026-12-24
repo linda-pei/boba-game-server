@@ -14,6 +14,7 @@ import {
   besideTokensOf,
   describeToken,
   hasDoubleDetector,
+  isMarkedSlot,
   isXSlot,
   locateSlot,
   loseMission,
@@ -28,6 +29,7 @@ import {
   sameValue,
   swapIntoHand,
   wrapPublic,
+  wireMatches,
   placeInfoToken,
   resolveDualCut,
   rewind,
@@ -41,7 +43,14 @@ import {
 } from "./engine";
 import { getMission } from "./missions";
 import { designateBatCutter, revealBatCard } from "./rules/batRadar";
-import type { ForwichState } from "./rules/forwich";
+import type { ConstraintId } from "./rules/constraints";
+import { pickConstraint } from "./rules/chosenConstraints";
+import { flippedIndex } from "./rules/flippedWire";
+import { placeNobleToken } from "./rules/nobleWires";
+import { placeArrow } from "./rules/pointedSequence";
+import { swapConstraint } from "./rules/sharedConstraint";
+import { rewindForTripwire } from "./rules/tripwires";
+import { accuseWeakestLink } from "./rules/weakestLink";
 import { playGuessCard } from "./rules/guessingGame";
 import { flipOpenDeck, type OpenDeckState } from "./rules/openDeck";
 import { flipNumberCard, playableNumbers, type PickNumberState } from "./rules/pickNumber";
@@ -53,9 +62,18 @@ import {
   endTurnEffects,
   equipmentUnlockCheck,
   finishTurnWithRules,
+  applyCantPlay,
+  cantPlayOption,
   ruleCanCut,
   ruleCanClaimTurn,
+  ruleCanPointAt,
   ruleCanReveal,
+  ruleCanSolo,
+  ruleCanUseDoubleDetector,
+  ruleIdentifyValue,
+  ruleFailDial,
+  ruleFailPlacesToken,
+  ruleLockedSlot,
   ruleLossReason,
   startPlayWithRules,
   ruleCanUseEquipment,
@@ -195,6 +213,7 @@ export async function placeSetupInfo(roomCode: string, uid: string, flatIndex: n
       const slot = unwrapPublic(game.stands)[uid].flat()[flatIndex];
       if (!wire) throw new Error("Choose one of your wires.");
       if (slot?.info) throw new Error("That wire already has an info token.");
+      if (slot?.mark === "flipped") throw new Error("You can't see your flipped wire.");
       if (policy.fake) {
         if (wire.color === "red") throw new Error("Fake info tokens can't go in front of a red wire.");
         if (fakeValue === undefined) throw new Error("Choose the value to show.");
@@ -254,10 +273,16 @@ export async function declareDualCut(
     if (target === uid || !game.playerOrder.includes(target)) throw new Error("Point at a teammate's wire.");
     const values = alsoDeclared === undefined ? [declared] : [declared, alsoDeclared];
     if (alsoDeclared !== undefined && alsoDeclared === declared) throw new Error("Name two different values.");
-    if (!canDeclare(hand, values)) throw new Error("You can only name values you hold.");
+    const usable = (value: BBDeclared) => hand.flat().some((wire, index) => !wire.cut && wireMatches(wire, value) && !ruleLockedSlot(game, uid, index));
+    // Mission 38: naming a value you don't visibly hold claims your flipped wire is that value.
+    const flipped = flippedIndex(game, uid) !== -1 && alsoDeclared === undefined && !usable(declared);
+    if (flipped && detector !== "none") throw new Error("No detectors when cutting your flipped wire.");
+    if (!flipped && !canDeclare(hand, values)) throw new Error("You can only name values you hold.");
     for (const value of values) {
       const objection = ruleCanCut(game, value);
       if (objection) throw new Error(objection);
+      // Your own matching wire gets cut too, so it can't be one a rule locks (e.g. 35's X wire).
+      if (!flipped && !usable(value)) throw new Error(`Your ${describeDeclared(value)} can't be cut yet.`);
     }
     // FAQ: detectors (the Double Detector too) only name numbers 1–12, never yellow.
     if (detector !== "none" && values.includes("yellow")) throw new Error("Detectors can't name yellow.");
@@ -266,7 +291,9 @@ export async function declareDualCut(
     const targetSlots = targetStands.flat();
     if (slots.some((slot) => !targetSlots[slot])) throw new Error("No such wire.");
     if (detector === "super" && slots.length === 0) throw new Error("Point at a stand.");
-    const pointed = detector === "super" ? uncutOnStand(targetStands, slots[0]).filter((slot) => !isXSlot(targetStands, slot)) : slots;
+    // The Super Detector skips wires that can't be pointed at (X wires, a constraint's wires).
+    const pointed =
+      detector === "super" ? uncutOnStand(targetStands, slots[0]).filter((slot) => !isXSlot(targetStands, slot) && !ruleCanPointAt(game, target, slot)) : slots;
     if (detector !== "super" && (new Set(pointed).size !== pointed.length || pointed.length !== DETECTOR_SLOTS[detector])) {
       throw new Error(`Point at ${DETECTOR_SLOTS[detector]} wire${DETECTOR_SLOTS[detector] === 1 ? "" : "s"}.`);
     }
@@ -275,10 +302,16 @@ export async function declareDualCut(
     if ((detector !== "none" || alsoDeclared !== undefined) && pointed.some((slot) => isXSlot(targetStands, slot))) {
       throw new Error("Equipment can't point at an X wire.");
     }
+    for (const slot of pointed) {
+      const objection = ruleCanPointAt(game, target, slot);
+      if (objection) throw new Error(objection);
+    }
     if (pointed.length === 0 || pointed.some((slot) => !targetSlots[slot] || targetSlots[slot].cut)) throw new Error("That wire is already cut.");
 
     let next = game;
     if (detector === "double") {
+      const constrained = ruleCanUseDoubleDetector(game, uid);
+      if (constrained) throw new Error(constrained);
       if (!hasDoubleDetector(game, uid)) throw new Error(game.characters[uid]?.removed ? "You have no Double Detector this mission." : "Your Double Detector is used up.");
       next = { ...next, characters: { ...next.characters, [uid]: { used: true } } };
     }
@@ -303,6 +336,7 @@ export async function declareDualCut(
             declared,
             ...(alsoDeclared !== undefined ? { alsoDeclared } : {}),
             detector,
+            ...(flipped ? { flipped: true } : {}),
           },
         },
         `${mention(uid)} asks if ${mention(target)}'s ${where} has ${what}${tool}.`,
@@ -348,16 +382,22 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       const slot = choice !== undefined && options.includes(choice) ? choice : options[0];
       transaction.update(handRef, { stands: wrapHand(cutInHand(hand, slot)) });
       const next = cutWithRules(game, uid, slot, wires[slot]);
+      const ownCut = { kind: "own-cut" as const, by: pending.by, declared: matchedValue(wires[slot], values), ...(pending.flipped ? { flipped: true } : {}) };
       transaction.set(
         gameRef,
         addLog(
-          { ...next, pendingAction: { kind: "own-cut", by: pending.by, declared: matchedValue(wires[slot], values) } },
+          { ...next, pendingAction: ownCut },
           `✂️ ${mention(pending.by)} dual cut ${mention(uid)}'s ${describeWire(wires[slot])}.`,
         ),
       );
       return { status: "done" };
     }
 
+    // Mission 38: a flipped-wire cut that misses explodes the bomb.
+    if (pending.flipped) {
+      transaction.set(gameRef, addLog(loseMission(game, "The captain's flipped-wire cut missed."), `💥 ${mention(pending.by)} guessed ${describeDeclared(pending.declared)} for their flipped wire, but ${mention(uid)}'s wire didn't match.`));
+      return { status: "done" };
+    }
     const options = outcome.infoCandidates.map((index) => pending.slots[index]);
     if (needsChoice(options)) return { status: "needs-choice", choose: "info", options };
     const slot = choice !== undefined && options.includes(choice) ? choice : options[0];
@@ -373,9 +413,11 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       : `${mention(uid)}'s wire was a ${describeWire(wires[slot])}`;
     // A rule may swap the token (even/odd, ×N) or allow none (×N can't show 4).
     const shown = ruleInfoToken(game, wires[slot], standOf(hand, slot));
-    const token = shown && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
+    const token = shown && ruleFailPlacesToken(game, pending.by) && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
     const marked = token ? placeInfoToken(game, uid, slot, token) : game;
-    const wrong = game.stabilized ? marked : advanceDial(marked);
+    // Constraint L: a miss moves the dial 2 spaces.
+    let wrong = marked;
+    if (!game.stabilized) for (let step = 0; step < ruleFailDial(game, pending.by) && wrong.phase !== "mission-lost"; step += 1) wrong = advanceDial(wrong);
     const text = game.stabilized
       ? `🛡️ ${guessed}, but ${actual}. The Stabilizer kept the dial still.`
       : wrong.phase === "mission-lost"
@@ -398,7 +440,20 @@ export async function completeOwnCut(roomCode: string, uid: string, choice?: num
     if (game.phase !== "resolving" || pending?.kind !== "own-cut" || pending.by !== uid) return { status: "done" };
 
     const wires = hand.flat();
-    const options = wires.flatMap((wire, index) => (!wire.cut && resolveDualCut([wire], pending.declared).result === "success" ? [index] : []));
+    if (pending.flipped) {
+      // Mission 38: the claimed wire is the flipped one; if it isn't that value, the bomb explodes.
+      const slot = flippedIndex(game, uid);
+      if (slot === -1 || !wireMatches(wires[slot], pending.declared)) {
+        transaction.set(gameRef, addLog(loseMission(game, "The captain's flipped wire wasn't that value."), `💥 ${mention(uid)}'s flipped wire wasn't a ${describeDeclared(pending.declared)}.`));
+        return { status: "done" };
+      }
+      transaction.update(handRef, { stands: wrapHand(cutInHand(hand, slot)) });
+      transaction.set(gameRef, addLog(finishTurnWithRules(cutWithRules(game, uid, slot, wires[slot]), uid), `🔄 ${mention(uid)}'s flipped wire was a ${describeDeclared(pending.declared)}!`));
+      return { status: "done" };
+    }
+    const options = wires.flatMap((wire, index) =>
+      !wire.cut && resolveDualCut([wire], pending.declared).result === "success" && !ruleLockedSlot(game, uid, index) ? [index] : [],
+    );
     if (options.length === 0) throw new Error("No matching wire left to cut.");
     if (options.length > 1 && (choice === undefined || !options.includes(choice))) {
       return { status: "needs-choice", choose: "own", options };
@@ -410,14 +465,30 @@ export async function completeOwnCut(roomCode: string, uid: string, choice?: num
   });
 }
 
-export async function soloCut(roomCode: string, uid: string, declared: BBDeclared): Promise<void> {
+/**
+ * Solo Cut: cut every remaining wire of a value, all in your hand. Mission 38: `withFlipped` claims
+ * your flipped wire is one of them; if it isn't, the bomb explodes.
+ */
+export async function soloCut(roomCode: string, uid: string, declared: BBDeclared, withFlipped = false): Promise<void> {
   await runTransaction(db, async (transaction) => {
     const { gameRef, handRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     if (game.phase !== "playing" || game.turn !== uid || game.pendingAction) throw new Error("It's not your turn.");
-    const objection = ruleCanCut(game, declared);
+    const objection = ruleCanCut(game, declared) ?? ruleCanSolo(game);
     if (objection) throw new Error(objection);
+    const flippedSlot = withFlipped ? flippedIndex(game, uid) : -1;
+    if (withFlipped) {
+      if (flippedSlot === -1) throw new Error("You have no flipped wire.");
+      const visible = hand.flat().flatMap((wire, index) => (index !== flippedSlot && !wire.cut && wireMatches(wire, declared) ? [index] : []));
+      const remaining = declared === "yellow" ? game.wireTotals.yellow - game.cutCounts.yellow : (game.wireTotals.blue[declared] ?? 0) - (game.cutCounts.blue[declared] ?? 0);
+      if (visible.length + 1 !== remaining) throw new Error("That wouldn't be every remaining wire of that value.");
+      if (!wireMatches(hand.flat()[flippedSlot], declared)) {
+        transaction.set(gameRef, addLog(loseMission(game, "The captain's flipped wire wasn't that value."), `💥 ${mention(uid)}'s flipped wire wasn't a ${describeDeclared(declared)}.`));
+        return;
+      }
+    }
     const indices = soloCutIndices(hand, declared, game.wireTotals, game.cutCounts);
     if (!indices) throw new Error("You don't hold every remaining wire of that value.");
+    if (indices.some((index) => index !== flippedSlot && ruleLockedSlot(game, uid, index))) throw new Error("One of those wires can't be cut yet.");
 
     const wires = hand.flat();
     let nextHand = hand;
@@ -533,7 +604,7 @@ export async function placePostIt(roomCode: string, uid: string, slot: number): 
     const onCut = rulePostItOnCut(game);
     if (!wire || (wire.cut && !onCut) || wire.color !== "blue") throw new Error(`The Post-it goes on one of your ${onCut ? "" : "uncut "}blue wires.`);
     const slots = unwrapPublic(game.stands)[uid];
-    if (isXSlot(slots, slot)) throw new Error("Equipment can't be used on an X wire.");
+    if (isMarkedSlot(slots, slot)) throw new Error("Equipment can't be used on that wire.");
     if (slots.flat()[slot]?.info) throw new Error("That wire already has an info token.");
     const token = ruleInfoToken(game, wire, standOf(hand, slot));
     if (!token) throw new Error("No info token can go in front of that wire.");
@@ -549,7 +620,7 @@ export async function placeLabel(roomCode: string, uid: string, kind: "neq" | "e
     assertActive(game);
     if (!areAdjacent(hand, left)) throw new Error("Pick two adjacent wires on the same stand.");
     const slots = unwrapPublic(game.stands)[uid];
-    if (isXSlot(slots, left) || isXSlot(slots, left + 1)) throw new Error("Equipment can't be used on an X wire.");
+    if (isMarkedSlot(slots, left) || isMarkedSlot(slots, left + 1)) throw new Error("Equipment can't be used on that wire.");
     const [a, b] = [hand.flat()[left], hand.flat()[left + 1]];
     if (sameValue(a, b) !== (kind === "eq")) {
       throw new Error(kind === "eq" ? "Those wires don't have the same value." : "Those wires have the same value.");
@@ -577,11 +648,11 @@ export async function answerRadar(roomCode: string, uid: string): Promise<void> 
   await runTransaction(db, async (transaction) => {
     const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     if (!game.radar || game.radar.answers[uid] !== null) return;
-    // Mission 20: the radar doesn't see X wires.
+    // Missions 20, 35: the radar doesn't see X wires; 38: the captain can't see their flipped wire.
     const slots = unwrapPublic(game.stands)[uid];
     const offsets = hand.map((_, index) => hand.slice(0, index).reduce((sum, stand) => sum + stand.length, 0));
     const perStand = hand.map((stand, standIndex) =>
-      stand.some((wire, position) => !wire.cut && wire.color === "blue" && wire.sortKey === game.radar!.value && !isXSlot(slots, offsets[standIndex] + position)),
+      stand.some((wire, position) => !wire.cut && wire.color === "blue" && wire.sortKey === game.radar!.value && !isMarkedSlot(slots, offsets[standIndex] + position)),
     );
     const radar = {
       ...game.radar,
@@ -603,6 +674,7 @@ export async function startWalkieTalkies(roomCode: string, uid: string, to: stri
     if (to === uid || !game.playerOrder.includes(to)) throw new Error("Choose a teammate.");
     const wire = hand.flat()[fromSlot];
     if (!wire || wire.cut) throw new Error("Pick one of your uncut wires.");
+    if (isMarkedSlot(unwrapPublic(game.stands)[uid], fromSlot)) throw new Error("Equipment can't be used on that wire.");
     const next = spendEquipment(game, 2, uid);
     const given = { id: wire.id, color: wire.color, sortKey: wire.sortKey };
     transaction.update(doc(db, "games", roomCode, "hands", to), { incoming: [given] });
@@ -639,6 +711,8 @@ export async function returnWalkieTalkies(roomCode: string, uid: string, giveSlo
   await runTransaction(db, async (transaction) => {
     // The wire arriving from the initiator brings the token in front of it on their stand.
     const fromInitiator = (game: BBGame) => (game.pendingSwap ? unwrapPublic(game.stands)[game.pendingSwap.by]?.flat()[game.pendingSwap.fromSlot]?.info : undefined);
+    const before = await transaction.get(doc(db, "games", roomCode));
+    if (isMarkedSlot(unwrapPublic((before.data() as BBGame).stands)[uid] ?? [], giveSlot)) throw new Error("Equipment can't be used on that wire.");
     const { gameRef, game, given, givenInfo } = await swapOwnWire(transaction, roomCode, uid, giveSlot, fromInitiator);
     const swap = game.pendingSwap;
     if (!swap || swap.to !== uid || swap.stage !== "await-target") throw new Error("There's no swap waiting for you.");
@@ -771,12 +845,12 @@ export async function declareRedAlert(roomCode: string, uid: string, picks: Wire
   await declareGroupCut(roomCode, uid, picks, { kind: "red-alert" });
 }
 
-/** Mission 23: point at the face-up number's four wires anywhere to cut them at once. */
+/** Missions 23, 39: point at the face-up number's four wires anywhere to cut them at once. */
 export async function declareIdentify(roomCode: string, uid: string, picks: WirePick[]): Promise<void> {
   await declareGroupCut(roomCode, uid, picks, (game) => {
-    const state = game.ruleState.forwich as ForwichState | undefined;
-    if (!state || state.done) throw new Error("There's nothing to identify.");
-    return { kind: "identify", value: state.value };
+    const value = ruleIdentifyValue(game);
+    if (value === null) throw new Error("There's nothing to identify.");
+    return { kind: "identify", value };
   });
 }
 
@@ -924,5 +998,99 @@ export async function flipNextNumber(roomCode: string, uid: string): Promise<voi
     const next = flipOpenDeck(game);
     const flipped = (next.ruleState.openDeck as OpenDeckState).flipped;
     return addLog(next, `🃏 ${mention(uid)} flipped number card ${flipped[flipped.length - 1]}.`);
+  });
+}
+
+// ---- Can't play (constraints, missions 9/16/36's stuck sequence, 38) ----
+
+/** The active player can't make any allowed cut: the mission's rule decides what happens (flip, skip, explode…). */
+export async function declareCantPlay(roomCode: string, uid: string): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    if (game.phase !== "playing" || game.turn !== uid || game.pendingAction || game.pendingSwap) throw new Error("It's not your turn.");
+    if (!cantPlayOption(game, uid, hand)) throw new Error("You can still play.");
+    const result = applyCantPlay(game, uid, hand);
+    transaction.set(gameRef, addLog(result.endTurn ? finishTurnWithRules(result.game, uid) : result.game, result.log));
+  });
+}
+
+// ---- Mission 31: chosen constraints; 32: the captain swaps the shared one ----
+
+export async function chooseConstraint(roomCode: string, uid: string, id: ConstraintId): Promise<void> {
+  await updateGame(roomCode, (game) => addLog(pickConstraint(game, uid, id), `🃏 ${mention(uid)} takes constraint ${id}.`));
+}
+
+export async function swapSharedConstraint(roomCode: string, uid: string): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    assertActive(game);
+    return addLog(swapConstraint(game, uid), `🔀 ${mention(uid)} swapped the constraint card.`);
+  });
+}
+
+// ---- Mission 34: The Weakest Link ----
+
+export async function accuseWeakest(roomCode: string, uid: string, suspect: string, card: ConstraintId): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    const { game: next, right } = accuseWeakestLink(game, uid, suspect, card);
+    const text = right
+      ? `🎯 ${mention(uid)} named ${mention(suspect)} with constraint ${card}: right! Roles are revealed and Double Detectors are back.`
+      : `❌ ${mention(uid)} named ${mention(suspect)} with constraint ${card}: wrong. The detonator advances.`;
+    return addLog(next, text);
+  });
+}
+
+// ---- Mission 36: the sequence arrow ----
+
+export async function placeSequenceArrow(roomCode: string, uid: string, atStart: boolean): Promise<void> {
+  await updateGame(roomCode, (game) => addLog(placeArrow(game, uid, atStart), `➡️ ${mention(uid)} placed the sequence card at the ${atStart ? "start" : "end"} of the line.`));
+}
+
+// ---- Mission 39: info tokens from dealt number cards ----
+
+export async function placeDealtNumberToken(roomCode: string, uid: string, value: number, flatIndex: number | null): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    const next = placeNobleToken(game, uid, hand, value, flatIndex);
+    const text = flatIndex === null ? `${mention(uid)} has no ${value} to mark: the card is ignored.` : `${mention(uid)} put a ${value} info token in front of their wire #${flatIndex + 1}.`;
+    transaction.set(gameRef, addLog(next, text));
+  });
+}
+
+// ---- Mission 41: tripwires ----
+
+/** Step 1: point at a teammate's wire, claiming it's a tripwire (yellow). */
+export async function declareTripwire(roomCode: string, uid: string, target: string, slot: number): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    if (game.phase !== "playing" || game.turn !== uid || game.pendingAction || game.pendingSwap) throw new Error("It's not your turn.");
+    if (target === uid || !game.playerOrder.includes(target)) throw new Error("Point at a teammate's wire.");
+    const targetSlot = unwrapPublic(game.stands)[target]?.flat()[slot];
+    if (!targetSlot || targetSlot.cut) throw new Error("Point at an uncut wire.");
+    return addLog({ ...game, phase: "resolving", pendingAction: { kind: "tripwire", by: uid, target, slot } }, `🪤 ${mention(uid)} asks if ${mention(target)}'s wire #${slot + 1} is a tripwire.`);
+  });
+}
+
+/** Step 2 (the target's client): yellow is cut and the dial moves back; red explodes; blue gets a token and the dial advances. */
+export async function resolveTripwireAsTarget(roomCode: string, uid: string): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, handRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    const pending = game.pendingAction;
+    if (game.phase !== "resolving" || pending?.kind !== "tripwire" || pending.target !== uid) return;
+    const wire = hand.flat()[pending.slot];
+    if (wire.color === "red") {
+      transaction.set(gameRef, addLog(loseMission(game, "The tripwire action hit a red wire."), `💥 ${mention(pending.by)} pointed at ${mention(uid)}'s red wire.`));
+      return;
+    }
+    if (wire.color === "yellow") {
+      transaction.update(handRef, { stands: wrapHand(cutInHand(hand, pending.slot)) });
+      const cut = cutWithRules(game, uid, pending.slot, wire);
+      const next = { ...cut, dial: rewindForTripwire(cut), pendingAction: null };
+      transaction.set(gameRef, addLog(finishTurnWithRules(next, pending.by), `🪤 ${mention(pending.by)} found ${mention(uid)}'s tripwire! The detonator moves back.`));
+      return;
+    }
+    const token = ruleInfoToken(game, wire, standOf(hand, pending.slot));
+    const marked = token ? placeInfoToken(game, uid, pending.slot, token) : game;
+    const wrong = advanceDial({ ...marked, pendingAction: null });
+    const text = wrong.phase === "mission-lost" ? `💥 ${mention(uid)}'s wire was a ${describeWire(wire)}, not a tripwire. The detonator reached the skull.` : `❌ ${mention(uid)}'s wire was a ${describeWire(wire)}, not a tripwire.`;
+    transaction.set(gameRef, addLog(finishTurnWithRules(wrong, pending.by), text));
   });
 }

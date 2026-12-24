@@ -1,5 +1,5 @@
-import type { BBHandWire } from "../../../types";
-import { publicStandsFor, wrapPublic } from "../engine";
+import type { BBGame, BBHandWire } from "../../../types";
+import { isXSlot, publicStandsFor, unwrapPublic, wrapPublic } from "../engine";
 import type { MissionRule } from "./types";
 
 /**
@@ -8,17 +8,32 @@ import type { MissionRule } from "./types";
  * Detector too), X or Y Ray, Labels and the Post-it can't point at them, the Super Detector skips
  * them and the General Radar doesn't count them. A plain Dual Cut or a Solo Cut can still cut them.
  * Walkie-Talkies (#2) is excluded from the mission.
+ *
+ * Mission 35 (`color: "blue"`, `lockedUntilYellow`): the X wire is always blue, and nobody can cut
+ * an X wire until all the yellow wires are cut.
  */
-export const xWire: MissionRule<Record<string, never>, Record<string, never>> = {
+type Params = { color?: "blue"; lockedUntilYellow?: boolean };
+
+const locked = (game: BBGame, params: Params) => Boolean(params.lockedUntilYellow) && game.cutCounts.yellow < game.wireTotals.yellow;
+const LOCKED = "X wires can't be cut until all the yellow wires are cut.";
+
+export const xWire: MissionRule<Params, Record<string, never>> = {
   id: "xWire",
-  describe: () => "Each stand's X wire sits unsorted at the right end. Equipment ignores X wires, the Double Detector included.",
-  setup: (built, { random }) => {
+  describe: (params) =>
+    params.lockedUntilYellow
+      ? "Each stand's X wire (blue) sits unsorted at the right end. X wires can only be cut once every yellow wire is cut, and equipment ignores them."
+      : "Each stand's X wire sits unsorted at the right end. Equipment ignores X wires, the Double Detector included.",
+  canPointAt: (target, slot, { game, params }) => (locked(game, params) && isXSlot(unwrapPublic(game.stands)[target] ?? [], slot) ? LOCKED : null),
+  isLockedSlot: (owner, slot, { game, params }) => locked(game, params) && isXSlot(unwrapPublic(game.stands)[owner] ?? [], slot),
+  setup: (built, { params, random }) => {
     const hands: Record<string, BBHandWire[][]> = Object.fromEntries(
       Object.entries(built.hands).map(([uid, stands]) => [
         uid,
         stands.map((wires) => {
-          if (wires.length === 0) return wires;
-          const index = Math.floor(random() * wires.length);
+          // Mission 35 picks a blue wire; otherwise any wire.
+          const candidates = wires.flatMap((wire, i) => (!params.color || wire.color === params.color ? [i] : []));
+          if (candidates.length === 0) return wires;
+          const index = candidates[Math.floor(random() * candidates.length)];
           return [...wires.slice(0, index), ...wires.slice(index + 1), wires[index]];
         }),
       ]),

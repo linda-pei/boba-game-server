@@ -323,6 +323,11 @@ export function missingValues(wires: BBWire[]): BBDeclared[] {
   return all.filter((value) => !wires.some((wire) => wireMatches(wire, value)));
 }
 
+/** A marked wire (20/35's X wire, 38's flipped wire): equipment like Labels, the Post-it and Walkie-Talkies skips it. */
+export function isMarkedSlot(stands: BBPublicSlot[][], flatIndex: number): boolean {
+  return flatWires(stands)[flatIndex]?.mark !== undefined;
+}
+
 /** Mission 20's X wire: equipment can't point at it or count it. */
 export function isXSlot(stands: BBPublicSlot[][], flatIndex: number): boolean {
   return flatWires(stands)[flatIndex]?.mark === "x";

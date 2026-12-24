@@ -1,13 +1,16 @@
-import type { BBDeclared, BBGame, BBInfoToken, BBMission, BBWire } from "../../../types";
+import type { BBDeclared, BBGame, BBHandWire, BBInfoToken, BBMission, BBWire } from "../../../types";
 import {
   applyCutToGame,
   buildMission,
+  canRevealRed,
   finishTurn,
+  flatWires,
   infoTokenFor,
   isMissionWon,
   isRed,
   loseMission,
   refreshEquipment,
+  soloCutIndices,
   unwrapPublic,
   type BuiltMission,
   type DeadlyCheck,
@@ -17,26 +20,35 @@ import { getMission } from "../missions";
 import { audioTimer } from "./audioTimer";
 import { batRadar } from "./batRadar";
 import { captainNoSetupToken } from "./captainNoSetupToken";
+import { CONSTRAINTS, constraintAllows, describeConstraint, type ConstraintCard } from "./constraints";
 import { careless } from "./careless";
+import { chosenConstraints } from "./chosenConstraints";
 import { countTokens } from "./countTokens";
 import { deadlyValue } from "./deadlyValue";
+import { flippedWire } from "./flippedWire";
 import { forwich } from "./forwich";
 import { freeTurns } from "./freeTurns";
 import { guessingGame } from "./guessingGame";
 import { negativeTokens } from "./negativeTokens";
+import { nobleWires } from "./nobleWires";
 import { noDoubleDetector } from "./noDoubleDetector";
 import { noNumbers } from "./noNumbers";
 import { openDeck } from "./openDeck";
 import { parityTokens } from "./parityTokens";
 import { pickNumber } from "./pickNumber";
+import { pointedSequence } from "./pointedSequence";
+import { randomSetupToken } from "./randomSetupToken";
 import { redAlert } from "./redAlert";
 import { redHerring } from "./redHerring";
 import { redTape } from "./redTape";
 import { rookie } from "./rookie";
 import { russianToolbox } from "./russianToolbox";
 import { sequence } from "./sequence";
+import { sharedConstraint } from "./sharedConstraint";
 import { timer } from "./timer";
 import { tokenDraft } from "./tokenDraft";
+import { tripwires } from "./tripwires";
+import { weakestLink } from "./weakestLink";
 import { xWire } from "./xWire";
 import type { MissionRule, RuleParams, RuleRegistry, SetupInfoPolicy } from "./types";
 
@@ -66,6 +78,14 @@ export const RULES: RuleRegistry = {
   careless,
   guessingGame,
   openDeck,
+  randomSetupToken,
+  chosenConstraints,
+  sharedConstraint,
+  weakestLink,
+  pointedSequence,
+  flippedWire,
+  nobleWires,
+  tripwires,
 } as unknown as RuleRegistry;
 
 /** Where rules and missions come from; tests pass fakes, the app uses the defaults. */
@@ -114,13 +134,118 @@ export function buildMissionWithRules(
   return built;
 }
 
-/** The first rule objection to cutting this value, or null if every rule allows it. */
+/** The constraint card this player follows right now (31, 32, 34, 37), or null. */
+export function activeConstraint(game: BBGame, uid: string, env: RuleEnv = DEFAULT_RULE_ENV): ConstraintCard | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    const id = rule.constraintFor?.(uid, { game, params, state: stateOf(game, rule.id) });
+    if (id) return CONSTRAINTS[id];
+  }
+  return null;
+}
+
+/** The first rule objection to the active player cutting this value (constraints included), or null. */
 export function ruleCanCut(game: BBGame, declared: BBDeclared, env: RuleEnv = DEFAULT_RULE_ENV): string | null {
   for (const { rule, params } of rulesOf(game, env)) {
     const error = rule.canCut?.(declared, { game, params, state: stateOf(game, rule.id) });
     if (error) return error;
   }
+  const constraint = activeConstraint(game, game.turn, env);
+  return constraint && !constraintAllows(constraint, declared) ? describeConstraint(constraint) : null;
+}
+
+/** Whether the active player may point at this wire of a teammate's (rules, then their constraint). */
+export function ruleCanPointAt(game: BBGame, target: string, slot: number, env: RuleEnv = DEFAULT_RULE_ENV): string | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    const error = rule.canPointAt?.(target, slot, { game, params, state: stateOf(game, rule.id) });
+    if (error) return error;
+  }
+  const constraint = activeConstraint(game, game.turn, env);
+  if (!constraint?.pointable) return null;
+  const stands = unwrapPublic(game.stands)[target] ?? [];
+  let index = slot;
+  for (const stand of stands) {
+    if (index < stand.length) return constraint.pointable(stand, index) ? null : describeConstraint(constraint);
+    index -= stand.length;
+  }
   return null;
+}
+
+/** Whether a rule keeps this wire of the owner's from being cut by them right now. */
+export function ruleLockedSlot(game: BBGame, owner: string, slot: number, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
+  return rulesOf(game, env).some(({ rule, params }) => rule.isLockedSlot?.(owner, slot, { game, params, state: stateOf(game, rule.id) }) ?? false);
+}
+
+/** Whether the active player's constraint forbids a Solo Cut (K). */
+export function ruleCanSolo(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): string | null {
+  const constraint = activeConstraint(game, game.turn, env);
+  return constraint?.noSolo ? describeConstraint(constraint) : null;
+}
+
+/** Whether this player's constraint forbids their Double Detector (G). */
+export function ruleCanUseDoubleDetector(game: BBGame, uid: string, env: RuleEnv = DEFAULT_RULE_ENV): string | null {
+  const constraint = activeConstraint(game, uid, env);
+  return constraint?.noEquipment ? describeConstraint(constraint) : null;
+}
+
+/** How far a failed cut by this player moves the dial (L: 2). */
+export function ruleFailDial(game: BBGame, by: string, env: RuleEnv = DEFAULT_RULE_ENV): number {
+  return activeConstraint(game, by, env)?.failDial ?? 1;
+}
+
+/** Whether a failed cut by this player places an info token (H: no). */
+export function ruleFailPlacesToken(game: BBGame, by: string, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
+  return !activeConstraint(game, by, env)?.noFailToken;
+}
+
+/**
+ * Whether this player (on their turn) has any cut the rules allow: Reveal, a Solo Cut, or a Dual Cut
+ * (a value they may name, and a teammate's wire they may point at).
+ */
+export function hasLegalMove(game: BBGame, uid: string, hand: BBHandWire[][], env: RuleEnv = DEFAULT_RULE_ENV): boolean {
+  const deadly = deadlyCheck(game, env);
+  if (canRevealRed(hand, deadly) && !ruleCanReveal(game, uid, env)) return true;
+  const wires = hand.flat();
+  const usable = wires.flatMap((wire, index) => (!wire.cut && !deadly(wire) && !ruleLockedSlot(game, uid, index, env) ? [wire] : []));
+  const values = [...new Set(usable.map((wire): BBDeclared => (wire.color === "yellow" ? "yellow" : wire.sortKey)))].filter((value) => !ruleCanCut(game, value, env));
+  if (values.length === 0) return false;
+  const soloOk =
+    !ruleCanSolo(game, env) &&
+    values.some((value) => {
+      const indices = soloCutIndices(hand, value, game.wireTotals, game.cutCounts);
+      return indices !== null && indices.every((index) => !ruleLockedSlot(game, uid, index, env));
+    });
+  if (soloOk) return true;
+  const stands = unwrapPublic(game.stands);
+  return game.playerOrder.some(
+    (target) => target !== uid && flatWires(stands[target] ?? []).some((slot, index) => !slot.cut && !ruleCanPointAt(game, target, index, env)),
+  );
+}
+
+/** The "can't play" option this rule set offers this player right now (its button label), or null. */
+export function cantPlayOption(game: BBGame, uid: string, hand: BBHandWire[][], env: RuleEnv = DEFAULT_RULE_ENV): string | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    if (!rule.cantPlay) continue;
+    const state = stateOf(game, rule.id);
+    const noLegalMove = !hasLegalMove(game, uid, hand, env);
+    const allowed = rule.cantPlay.allowed ? rule.cantPlay.allowed(uid, hand, { game, params, state, noLegalMove }) : noLegalMove;
+    if (allowed) return rule.cantPlay.label;
+  }
+  return null;
+}
+
+/** Apply the first rule's "can't play" outcome (after `cantPlayOption` allowed it). */
+export function applyCantPlay(game: BBGame, uid: string, hand: BBHandWire[][], env: RuleEnv = DEFAULT_RULE_ENV): { game: BBGame; endTurn: boolean; log: string } {
+  for (const { rule, params } of rulesOf(game, env)) {
+    if (!rule.cantPlay) continue;
+    const state = stateOf(game, rule.id);
+    const noLegalMove = !hasLegalMove(game, uid, hand, env);
+    const allowed = rule.cantPlay.allowed ? rule.cantPlay.allowed(uid, hand, { game, params, state, noLegalMove }) : noLegalMove;
+    if (!allowed) continue;
+    const result = rule.cantPlay.apply(uid, { game, params, state });
+    const next = result.game ?? game;
+    return { game: { ...next, ruleState: { ...next.ruleState, [rule.id]: result.state } }, endTurn: result.endTurn, log: result.log };
+  }
+  throw new Error("You can still play.");
 }
 
 /** Red, or anything a rule marks deadly this mission. */
@@ -202,6 +327,15 @@ export function ruleInfoToken(game: BBGame, wire: BBWire, stand: BBWire[], env: 
   return infoTokenFor(wire);
 }
 
+/** The value "Identify all four" must find right now (missions 23, 39), or null. */
+export function ruleIdentifyValue(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): number | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    const value = rule.identifyValue?.({ game, params, state: stateOf(game, rule.id) });
+    if (value !== undefined && value !== null) return value;
+  }
+  return null;
+}
+
 /** Whether Walkie-Talkies discard a swapped wire's info token this mission (instead of moving it). */
 export function ruleSwapDiscardsTokens(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
   return rulesOf(game, env).some(({ rule }) => rule.swapDiscardsTokens);
@@ -221,13 +355,14 @@ export function wrongGuessToken(game: BBGame, wire: BBWire, declared: BBDeclared
   return fallback;
 }
 
-/** The first rule objection to this player using this equipment card, or null. */
+/** The first rule objection to this player using this equipment card (constraints G and H included), or null. */
 export function ruleCanUseEquipment(game: BBGame, uid: string, cardId: number, env: RuleEnv = DEFAULT_RULE_ENV): string | null {
   for (const { rule, params } of rulesOf(game, env)) {
     const error = rule.canUseEquipment?.(uid, cardId, { game, params, state: stateOf(game, rule.id) });
     if (error) return error;
   }
-  return null;
+  const constraint = activeConstraint(game, uid, env);
+  return constraint && (constraint.noEquipment || constraint.blockedEquipment?.includes(cardId)) ? describeConstraint(constraint) : null;
 }
 
 /** Setup is finished and play begins: let rules start timers, open the turn, etc. */

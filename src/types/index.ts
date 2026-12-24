@@ -733,8 +733,12 @@ export interface BBPublicSlot {
   /** Set once the wire is cut (or revealed). */
   revealed?: { color: BBColor; sortKey: number };
   info?: BBInfoToken;
-  /** Mission 20: the X wire, placed unsorted at the right end; equipment ignores it. */
-  mark?: "x";
+  /**
+   * "x" (missions 20, 35): placed unsorted at the right end; equipment ignores it.
+   * "flipped" (mission 38): the captain's wire facing the wrong way; `facing` is what teammates see.
+   */
+  mark?: "x" | "flipped";
+  facing?: { color: BBColor; sortKey: number };
 }
 
 export interface BBWireDraw {
@@ -763,6 +767,8 @@ export interface BBMission {
   equipment: { count: "players" | 0; exclude?: number[]; falseBottom?: boolean };
   twoPlayer?: { red?: BBWireDraw; yellow?: BBWireDraw };
   rules: BBRuleRef[];
+  /** Mission 34 can't be played with 2 players. */
+  minPlayers?: number;
 }
 
 /** A red/yellow marker on the board: a value that is (or might be) in play. */
@@ -801,8 +807,12 @@ export type BBPendingAction =
       /** Second value from the X or Y Ray (#10). */
       alsoDeclared?: BBDeclared;
       detector: BBDetector;
+      /** Mission 38: the captain claims their flipped wire is the named value; any miss explodes. */
+      flipped?: boolean;
     }
-  | { kind: "own-cut"; by: string; declared: BBDeclared }
+  | { kind: "own-cut"; by: string; declared: BBDeclared; flipped?: boolean }
+  /** Mission 41: is this teammate's wire a tripwire (yellow)? The target's client checks. */
+  | { kind: "tripwire"; by: string; target: string; slot: number }
   /** Mission 13: wires picked on other stands; each owner's client checks (and cuts) its own. */
   | { kind: "red-alert"; by: string; picks: { uid: string; slot: number }[]; confirmed: string[] }
   /** Mission 23: four wires picked as the face-up number's value; each owner checks (and cuts) its own. */

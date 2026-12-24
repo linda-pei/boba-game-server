@@ -115,7 +115,9 @@ export default function Lobby() {
   const canStartRobotrick = players.length === 3;
 
   // Bomb Busters: 2–5 players
-  const canStartBombBusters = players.length >= 2 && players.length <= 5;
+  // Some missions need more players (34 can't be played with 2).
+  const bombBustersMin = Math.max(2, BOMB_BUSTERS_MISSIONS.find((mission) => mission.id === (room.settings.bombBustersMission ?? 1))?.minPlayers ?? 2);
+  const canStartBombBusters = players.length >= bombBustersMin && players.length <= 5;
 
   const canStart = isBombBusters
     ? canStartBombBusters
@@ -298,7 +300,7 @@ export default function Lobby() {
         {/* Bomb Busters settings */}
         {isBombBusters && (
           <>
-            <PlayerCountStatus gameName="Bomb Busters" count={players.length} min={2} max={5} />
+            <PlayerCountStatus gameName="Bomb Busters" count={players.length} min={bombBustersMin} max={5} />
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", margin: "0 0 0.75rem" }}>
               Mission:
               <select
@@ -310,6 +312,7 @@ export default function Lobby() {
                   <option key={mission.id} value={mission.id}>
                     {(room.settings.bombBustersCompleted ?? []).includes(mission.id) ? "✓ " : ""}
                     {mission.id}. {mission.name}
+                    {mission.minPlayers ? ` (${mission.minPlayers}+ players)` : ""}
                   </option>
                 ))}
               </select>
