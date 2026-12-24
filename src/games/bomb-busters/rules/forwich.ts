@@ -1,3 +1,4 @@
+import type { BBGame } from "../../../types";
 import { equipmentPool, nextTurn, unwrapPublic } from "../engine";
 import { createNumberDeck } from "./numberDeck";
 import type { MissionRule } from "./types";
@@ -18,6 +19,13 @@ export interface ForwichState {
 }
 type Params = { deck: number };
 
+/** Whether the turn passing on from `actor` ends a round (it reaches or passes the captain's seat). */
+export function roundEnds(game: BBGame, actor: string): boolean {
+  const order = game.playerOrder;
+  const next = nextTurn(order, actor, unwrapPublic(game.stands));
+  return order.indexOf(next) <= order.indexOf(actor);
+}
+
 export const forwich: MissionRule<Params, ForwichState> = {
   id: "forwich",
   describe: (_params, state) =>
@@ -33,6 +41,7 @@ export const forwich: MissionRule<Params, ForwichState> = {
     const value = createNumberDeck(random)[0];
     return { built: { ...built, game: { ...built.game, equipment: [] } }, state: { value, deck: pool.slice(0, params.deck), done: false } };
   },
+  identifyValue: ({ state }) => (state.done ? null : state.value),
   canCut: (declared, { state }) =>
     !state.done && declared === state.value ? `The four ${state.value}s must be cut together: use "Identify all four".` : null,
   afterCut: (_wire, { game, state }) => {
@@ -44,10 +53,7 @@ export const forwich: MissionRule<Params, ForwichState> = {
   isEquipmentUnlocked: (_cardId, { state }) => (state.done ? true : undefined),
   // The round ends when the turn passes back around to (or past) the captain's seat.
   onTurnEnd: (actor, { game, state }) => {
-    if (state.done || state.deck.length === 0) return { state };
-    const order = game.playerOrder;
-    const next = nextTurn(order, actor, unwrapPublic(game.stands));
-    if (order.indexOf(next) > order.indexOf(actor)) return { state };
+    if (state.done || state.deck.length === 0 || !roundEnds(game, actor)) return { state };
     return { state: { ...state, deck: state.deck.slice(1) } };
   },
 };

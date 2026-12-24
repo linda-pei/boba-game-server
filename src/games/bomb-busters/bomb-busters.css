@@ -383,6 +383,23 @@ button.bb-wire.bb-wire--cut:disabled { opacity: 0.35; }
 }
 .bb-number-card--current { border-color: var(--accent-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 25%, transparent); }
 .bb-number-card--done { border-color: var(--accent-secondary); color: var(--accent-secondary); opacity: 0.8; }
+/* Constraint cards (missions 31–37): a letter tile, the rule in its tooltip. */
+.bb-constraint {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 30px;
+  padding: 0 4px;
+  border: 2px solid var(--accent-primary);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-primary) 12%, var(--surface));
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+.bb-constraint--down { border-style: dashed; border-color: var(--border-strong); background: var(--surface-2); color: var(--ink-soft); }
+/* Mission 38: the captain's flipped wire, facing the team. */
+.bb-wire--flipped { outline: 2px dashed var(--accent-primary); outline-offset: 2px; }
 .bb-number-card--back { background: repeating-linear-gradient(45deg, var(--surface-2), var(--surface-2) 4px, var(--surface) 4px, var(--surface) 8px); }
 button.bb-number-card--pick { cursor: pointer; border-color: var(--accent-secondary); }
 button.bb-number-card--pick:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-secondary) 30%, transparent); }

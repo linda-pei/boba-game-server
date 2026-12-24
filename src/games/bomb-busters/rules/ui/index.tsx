@@ -3,8 +3,15 @@ import type { BBGame, BBHandWire, Room } from "../../../../types";
 import {
   AudioTimerPanel,
   BatRadarPanel,
-  ForwichAction,
+  ChosenConstraintsPanel,
+  FlippedSoloAction,
   ForwichPanel,
+  IdentifyAction,
+  NobleWiresPanel,
+  PointedSequencePanel,
+  SharedConstraintPanel,
+  TripwireAction,
+  WeakestLinkPanel,
   GuessingGamePanel,
   NoNumbersPanel,
   OpenDeckPanel,
@@ -60,10 +67,18 @@ export const RULE_PANELS: Record<string, ComponentType<RulePanelProps>> = {
   pickNumber: PickNumberPanel,
   guessingGame: GuessingGamePanel,
   openDeck: OpenDeckPanel,
+  chosenConstraints: ChosenConstraintsPanel,
+  sharedConstraint: SharedConstraintPanel,
+  weakestLink: WeakestLinkPanel,
+  pointedSequence: PointedSequencePanel,
+  nobleWires: NobleWiresPanel,
 };
 
 /** Rule-specific actions shown with Solo Cut / Reveal under Dual Cut on your turn. */
 export const RULE_ACTIONS: Record<string, ComponentType<RulePanelProps>> = {
   redAlert: RedAlertAction,
-  forwich: ForwichAction,
+  forwich: IdentifyAction,
+  nobleWires: IdentifyAction,
+  tripwires: TripwireAction,
+  flippedWire: FlippedSoloAction,
 };

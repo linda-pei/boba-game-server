@@ -1,28 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import type { BBDeclared } from "../../../../types";
-import { canRevealRed, describeDeclared, tokensLeft } from "../../engine";
+import { canRevealRed, describeDeclared, tokensLeft, wireMatches } from "../../engine";
 import { getMission } from "../../missions";
 import {
+  accuseWeakest,
   checkTimeUp,
   chooseBatCutter,
+  chooseConstraint,
   claimTurn,
   declareIdentify,
   declareRedAlert,
+  declareTripwire,
   flipNextNumber,
   flipPickedNumber,
   placeDraftedToken,
+  placeDealtNumberToken,
+  placeSequenceArrow,
   playGuessNumber,
   reportSpokenNumber,
   revealBatNumber,
   skipPickTurn,
+  soloCut,
+  swapSharedConstraint,
   takeDraftedToken,
 } from "../../useBombBustersGame";
+import type { ChosenConstraintsState } from "../chosenConstraints";
+import { CONSTRAINTS, NUMBER_CONSTRAINTS, type ConstraintId } from "../constraints";
+import { flippedIndex } from "../flippedWire";
+import { nobleTargets, type NobleWiresState } from "../nobleWires";
+import { sequenceCurrent, type PointedSequenceState } from "../pointedSequence";
+import type { SharedConstraintState } from "../sharedConstraint";
+import type { WeakestLinkState } from "../weakestLink";
 import type { AudioTimerState } from "../audioTimer";
 import type { BatRadarState } from "../batRadar";
 import type { DeadlyValueState } from "../deadlyValue";
 import type { ForwichState } from "../forwich";
 import { awaitingGuessCard, guessGiver, type GuessingGameState } from "../guessingGame";
-import { deadlyCheck, ruleCanClaimTurn } from "../index";
+import { deadlyCheck, ruleCanClaimTurn, ruleCanCut, ruleCanSolo, ruleIdentifyValue } from "../index";
 import type { OpenDeckState } from "../openDeck";
 import { playableNumbers, visibleNumbers, type PickNumberState } from "../pickNumber";
 import { draftRecipient, draftTargets, type TokenDraftState } from "../tokenDraft";
@@ -423,22 +437,6 @@ export function ForwichPanel({ game }: RulePanelProps) {
   );
 }
 
-/** Mission 23's special action, with the other cut actions: point at the four wires of the number. */
-export function ForwichAction({ game, uid, roomCode, requestPick }: RulePanelProps) {
-  const state = game.ruleState.forwich as ForwichState | undefined;
-  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
-  if (!state || state.done || !myTurn || !requestPick) return null;
-  return (
-    <button
-      className="btn btn--secondary btn--sm"
-      type="button"
-      onClick={() => requestPick(4, `Cut the four ${state.value}s`, (picks) => declareIdentify(roomCode, uid, picks))}
-    >
-      🔎 Identify all four {state.value}s
-    </button>
-  );
-}
-
 /** Mission 29: your own number cards (others are hidden), and the face-down card for this turn. */
 export function GuessingGamePanel({ game, room, uid, roomCode }: RulePanelProps) {
   const [error, setError] = useState<string | null>(null);
@@ -506,5 +504,281 @@ export function OpenDeckPanel({ game, uid, roomCode }: RulePanelProps) {
       )}
       {error && <span className="bb-muted">{error}</span>}
     </div>
+  );
+}
+
+/** A constraint card: its letter, with the rule as a tooltip (and spelled out when `full`). */
+export function ConstraintBadge({ id, full = false, faceDown = false }: { id: ConstraintId; full?: boolean; faceDown?: boolean }) {
+  if (faceDown) return <span className="bb-constraint bb-constraint--down" title="Face down: no longer applies">✕</span>;
+  return (
+    <span className="bb-rule-panel__step">
+      <span className="bb-constraint" title={CONSTRAINTS[id].text}>
+        {id}
+      </span>
+      {full && <span className="bb-muted">{CONSTRAINTS[id].text}</span>}
+    </span>
+  );
+}
+
+/** Mission 31: who follows which constraint, and the setup pick. */
+export function ChosenConstraintsPanel({ game, room, uid, roomCode }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.chosenConstraints as ChosenConstraintsState | undefined;
+  if (!state) return null;
+  const who = (player: string) => (player === uid ? "You" : room.players[player]?.name ?? "Player");
+  const picking = state.queue[0];
+  const twoPlayerClash = (id: ConstraintId) => {
+    if (game.playerOrder.length !== 2) return false;
+    const other = Object.values(state.picks)[0];
+    return (other === "A" && id === "B") || (other === "B" && id === "A") || (other === "C" && id === "D") || (other === "D" && id === "C");
+  };
+  return (
+    <div className="bb-rule-panel" aria-label="Constraints">
+      <span className="bb-label">Constraints</span>
+      {game.playerOrder
+        .filter((player) => state.picks[player])
+        .map((player) => (
+          <span key={player} className="bb-rule-panel__step">
+            {who(player)}: <ConstraintBadge id={state.picks[player]} full={player === uid && !state.flipped.includes(player)} faceDown={state.flipped.includes(player)} />
+          </span>
+        ))}
+      {picking === uid && (
+        <span className="bb-rule-panel__step">
+          Pick yours:
+          {state.offer.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="btn btn--sm"
+              title={`${CONSTRAINTS[id].text}${twoPlayerClash(id) ? " (Not recommended: with your teammate's card, few wires could be cut.)" : ""}`}
+              onClick={() => void chooseConstraint(roomCode, uid, id).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't pick."))}
+            >
+              {id}: {CONSTRAINTS[id].text}
+              {twoPlayerClash(id) ? " ⚠️" : ""}
+            </button>
+          ))}
+        </span>
+      )}
+      {picking && picking !== uid && <span className="bb-muted">{who(picking)} is picking a constraint…</span>}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Missions 32 and 37: the face-up constraint everyone follows (32: the captain may swap it). */
+export function SharedConstraintPanel({ game, uid, roomCode }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.sharedConstraint as SharedConstraintState | undefined;
+  if (!state) return null;
+  const mode = getMission(game.missionId).rules.find((rule) => rule.id === "sharedConstraint")?.params?.mode;
+  const canSwap =
+    mode === "captain" && uid === game.captain && state.current !== null && !state.swapped && game.phase === "playing" && !game.pendingAction && !game.pendingSwap;
+  return (
+    <div className="bb-rule-panel" aria-label="Constraint">
+      <span className="bb-label">Constraint</span>
+      {state.current === null ? <span className="bb-muted">None left: play freely</span> : <ConstraintBadge id={state.current} full />}
+      <span className="bb-muted">Deck: {state.deck.length}</span>
+      {canSwap && (
+        <button className="btn btn--secondary btn--sm" type="button" onClick={() => void swapSharedConstraint(roomCode, uid).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't swap."))}>
+          🔀 Swap for the next card
+        </button>
+      )}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 34: your secret role and card; on your turn, accuse; after the reveal, everyone's. */
+export function WeakestLinkPanel({ game, room, uid, roomCode }: RulePanelProps) {
+  const [suspect, setSuspect] = useState("");
+  const [card, setCard] = useState<ConstraintId | "">("");
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.weakestLink as WeakestLinkState | undefined;
+  if (!state) return null;
+  const who = (player: string) => (player === uid ? "You" : room.players[player]?.name ?? "Player");
+  if (state.revealed) {
+    return (
+      <div className="bb-rule-panel">
+        <span className="bb-label">🔗 Weakest link</span>
+        <span className="bb-tag bb-tag--role">{who(state.weakest)}</span>
+        <span className="bb-muted">Constraints discarded</span>
+      </div>
+    );
+  }
+  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
+  return (
+    <div className="bb-rule-panel" aria-label="Weakest link">
+      <span className="bb-label">🔗 Weakest link</span>
+      {state.weakest === uid ? (
+        <span className="bb-tag bb-tag--role" title="Keep it secret!">You (secret)</span>
+      ) : (
+        <span className="bb-muted">Not you</span>
+      )}
+      <span className="bb-rule-panel__step">
+        Your card: <ConstraintBadge id={state.constraints[uid]} full={state.weakest === uid} />
+        {state.weakest !== uid && <span className="bb-muted">(doesn't apply to you)</span>}
+      </span>
+      {myTurn && !state.accused && (
+        <span className="bb-rule-panel__step">
+          <select className="bb-select" aria-label="Suspect" value={suspect} onChange={(e) => setSuspect(e.target.value)}>
+            <option value="">Who?</option>
+            {game.playerOrder
+              .filter((player) => player !== uid)
+              .map((player) => (
+                <option key={player} value={player}>
+                  {who(player)}
+                </option>
+              ))}
+          </select>
+          <select className="bb-select" aria-label="Their constraint" value={card} onChange={(e) => setCard(e.target.value as ConstraintId)}>
+            <option value="">Constraint?</option>
+            {NUMBER_CONSTRAINTS.map((id) => (
+              <option key={id} value={id}>
+                {id}: {CONSTRAINTS[id].text}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn--danger btn--sm"
+            type="button"
+            disabled={!suspect || !card}
+            onClick={() => void accuseWeakest(roomCode, uid, suspect, card as ConstraintId).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't accuse."))}
+          >
+            Accuse (wrong: dial +1)
+          </button>
+        </span>
+      )}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 36: the number cards in a line, with the arrow at one end. */
+export function PointedSequencePanel({ game, room, uid, roomCode }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.pointedSequence as PointedSequenceState | undefined;
+  if (!state) return null;
+  const current = sequenceCurrent(state);
+  const choosing = state.choosing === uid;
+  const place = (atStart: boolean) => void placeSequenceArrow(roomCode, uid, atStart).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't place it."));
+  const arrow = (atStart: boolean) =>
+    choosing ? (
+      <button key={atStart ? "start" : "end"} className="btn btn--secondary btn--sm" type="button" onClick={() => place(atStart)}>
+        {atStart ? "➡️ Start here" : "End here ⬅️"}
+      </button>
+    ) : state.atStart === atStart && state.cards.length > 0 ? (
+      <span key={atStart ? "start" : "end"} className="bb-rule-panel__arrow">{atStart ? "➡️" : "⬅️"}</span>
+    ) : null;
+  return (
+    <div className="bb-rule-panel" aria-label="Cutting order">
+      <span className="bb-label">Order</span>
+      {state.cards.length === 0 ? (
+        <span className="bb-muted">Sequence done</span>
+      ) : (
+        <>
+          {arrow(true)}
+          {state.cards.map((value) => (
+            <NumberCard key={value} value={value} state={value === current ? "current" : "normal"} />
+          ))}
+          {arrow(false)}
+        </>
+      )}
+      {state.choosing && !choosing && <span className="bb-muted">{room.players[state.choosing]?.name ?? "Player"} places the sequence card…</span>}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Mission 39: the number to identify, the shrinking deck, then your dealt cards to mark. */
+export function NobleWiresPanel({ game, uid, roomCode, hand, requestPick }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const state = game.ruleState.nobleWires as NobleWiresState | undefined;
+  if (!state) return null;
+  const mine = state.dealt[uid] ?? [];
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't place the token.");
+  return (
+    <div className="bb-rule-panel">
+      <span className="bb-label">Cut together</span>
+      <NumberCard value={state.done ? "✓" : state.value} state={state.done ? "done" : "current"} />
+      {!state.done && <span className="bb-muted">Number deck: {state.deck.length}</span>}
+      {mine.map((value, index) => {
+        const targets = hand ? nobleTargets(game, uid, hand, value) : [];
+        return targets.length > 0 && requestPick ? (
+          <button
+            key={`${value}-${index}`}
+            className="btn btn--sm"
+            type="button"
+            onClick={() => requestPick(1, `Mark it as a ${value}`, (picks) => placeDealtNumberToken(roomCode, uid, value, picks[0].slot), { ownOnly: true })}
+          >
+            Mark one of your {value}s
+          </button>
+        ) : (
+          <button key={`${value}-${index}`} className="btn btn--ghost btn--sm" type="button" onClick={() => void placeDealtNumberToken(roomCode, uid, value, null).catch(fail)}>
+            No {value}: discard the card
+          </button>
+        );
+      })}
+      {error && <span className="bb-muted">{error}</span>}
+    </div>
+  );
+}
+
+/** Missions 23 and 39's special action, with the other cut actions: point at the four wires of the number. */
+export function IdentifyAction({ game, uid, roomCode, requestPick }: RulePanelProps) {
+  const value = ruleIdentifyValue(game);
+  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
+  if (value === null || !myTurn || !requestPick) return null;
+  return (
+    <button className="btn btn--secondary btn--sm" type="button" onClick={() => requestPick(4, `Cut the four ${value}s`, (picks) => declareIdentify(roomCode, uid, picks))}>
+      🔎 Identify all four {value}s
+    </button>
+  );
+}
+
+/** Mission 41's action: point at a teammate's wire you think is a tripwire. */
+export function TripwireAction({ game, uid, roomCode, requestPick }: RulePanelProps) {
+  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
+  const left = game.wireTotals.yellow - game.cutCounts.yellow;
+  if (!myTurn || left <= 0 || !requestPick) return null;
+  return (
+    <button
+      className="btn btn--secondary btn--sm"
+      type="button"
+      onClick={() => requestPick(1, "Is it a tripwire?", (picks) => declareTripwire(roomCode, uid, picks[0].uid, picks[0].slot))}
+    >
+      🪤 Point at a tripwire
+    </button>
+  );
+}
+
+/** Mission 38: the captain's Solo Cut that includes their flipped wire (a miss explodes). */
+export function FlippedSoloAction({ game, uid, roomCode, hand }: RulePanelProps) {
+  const [error, setError] = useState<string | null>(null);
+  const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
+  const flipped = flippedIndex(game, uid);
+  if (!myTurn || flipped === -1 || !hand || ruleCanSolo(game)) return null;
+  const wires = hand.flat();
+  const values: BBDeclared[] = [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow"];
+  const options = values.filter((value) => {
+    if (ruleCanCut(game, value)) return false;
+    const visible = wires.filter((wire, index) => index !== flipped && !wire.cut && wireMatches(wire, value)).length;
+    const remaining = value === "yellow" ? game.wireTotals.yellow - game.cutCounts.yellow : (game.wireTotals.blue[value] ?? 0) - (game.cutCounts.blue[value] ?? 0);
+    return visible > 0 && visible + 1 === remaining;
+  });
+  return (
+    <>
+      {options.map((value) => (
+        <button
+          key={String(value)}
+          className="btn btn--danger btn--sm"
+          type="button"
+          title="If your flipped wire isn't this value, the bomb explodes."
+          onClick={() => void soloCut(roomCode, uid, value, true).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't cut."))}
+        >
+          Solo Cut {describeDeclared(value)} + my flipped wire
+        </button>
+      ))}
+      {error && <span className="bb-muted">{error}</span>}
+    </>
   );
 }

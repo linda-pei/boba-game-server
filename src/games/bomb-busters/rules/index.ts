@@ -22,25 +22,33 @@ import { batRadar } from "./batRadar";
 import { captainNoSetupToken } from "./captainNoSetupToken";
 import { CONSTRAINTS, constraintAllows, describeConstraint, type ConstraintCard } from "./constraints";
 import { careless } from "./careless";
+import { chosenConstraints } from "./chosenConstraints";
 import { countTokens } from "./countTokens";
 import { deadlyValue } from "./deadlyValue";
+import { flippedWire } from "./flippedWire";
 import { forwich } from "./forwich";
 import { freeTurns } from "./freeTurns";
 import { guessingGame } from "./guessingGame";
 import { negativeTokens } from "./negativeTokens";
+import { nobleWires } from "./nobleWires";
 import { noDoubleDetector } from "./noDoubleDetector";
 import { noNumbers } from "./noNumbers";
 import { openDeck } from "./openDeck";
 import { parityTokens } from "./parityTokens";
 import { pickNumber } from "./pickNumber";
+import { pointedSequence } from "./pointedSequence";
+import { randomSetupToken } from "./randomSetupToken";
 import { redAlert } from "./redAlert";
 import { redHerring } from "./redHerring";
 import { redTape } from "./redTape";
 import { rookie } from "./rookie";
 import { russianToolbox } from "./russianToolbox";
 import { sequence } from "./sequence";
+import { sharedConstraint } from "./sharedConstraint";
 import { timer } from "./timer";
 import { tokenDraft } from "./tokenDraft";
+import { tripwires } from "./tripwires";
+import { weakestLink } from "./weakestLink";
 import { xWire } from "./xWire";
 import type { MissionRule, RuleParams, RuleRegistry, SetupInfoPolicy } from "./types";
 
@@ -70,6 +78,14 @@ export const RULES: RuleRegistry = {
   careless,
   guessingGame,
   openDeck,
+  randomSetupToken,
+  chosenConstraints,
+  sharedConstraint,
+  weakestLink,
+  pointedSequence,
+  flippedWire,
+  nobleWires,
+  tripwires,
 } as unknown as RuleRegistry;
 
 /** Where rules and missions come from; tests pass fakes, the app uses the defaults. */
@@ -309,6 +325,15 @@ export function ruleInfoToken(game: BBGame, wire: BBWire, stand: BBWire[], env: 
     if (token !== undefined) return token;
   }
   return infoTokenFor(wire);
+}
+
+/** The value "Identify all four" must find right now (missions 23, 39), or null. */
+export function ruleIdentifyValue(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): number | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    const value = rule.identifyValue?.({ game, params, state: stateOf(game, rule.id) });
+    if (value !== undefined && value !== null) return value;
+  }
+  return null;
 }
 
 /** Whether Walkie-Talkies discard a swapped wire's info token this mission (instead of moving it). */

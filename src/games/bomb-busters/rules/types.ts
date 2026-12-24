@@ -56,6 +56,8 @@ export interface MissionRule<P extends RuleParams = RuleParams, S = unknown> {
     allowed?(uid: string, hand: BBHandWire[][], ctx: { game: BBGame; params: P; state: S; noLegalMove: boolean }): boolean;
     apply(uid: string, ctx: { game: BBGame; params: P; state: S }): { game?: BBGame; state: S; endTurn: boolean; log: string };
   };
+  /** Missions 23, 39: the value whose 4 wires "Identify all four" must find, or null once done. */
+  identifyValue?(ctx: { game: BBGame; params: P; state: S }): number | null;
   /** Whoever uses equipment: an error if this player may not use this card. */
   canUseEquipment?(uid: string, cardId: number, ctx: { game: BBGame; params: P; state: S }): string | null;
   /** Active player: an error if Reveal Red isn't allowed right now (e.g. mission 13 forces Red Alert). */
