@@ -479,6 +479,9 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   if (myWires.some((wire) => !wire.cut && wire.color === "yellow")) declarable.push("yellow");
   // Values a mission rule forbids right now (e.g. out of sequence) aren't offered.
   const allowedDeclarable = declarable.filter((value) => !ruleCanCut(game, value));
+  // With nothing you may name (e.g. mission 18 before the cutter is chosen), there's no Dual Cut to make.
+  const canDualCut = allowedDeclarable.length > 0;
+  const dualCutBlocked = declarable.length > 0 && !canDualCut ? ruleCanCut(game, declarable[0]) : null;
   const soloOptions = allowedDeclarable.filter((value) => soloCutIndices(myStands, value, game.wireTotals, game.cutCounts));
   const soloIndices = (value: BBDeclared) => soloCutIndices(myStands, value, game.wireTotals, game.cutCounts) ?? [];
   const soloValueOf = (wire: BBHandWire): BBDeclared | null => {
@@ -754,7 +757,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               game={game}
               room={room}
               uid={player}
-              selectable={(isMyTurn && !equipMode) || Boolean(rulePick)}
+              selectable={(isMyTurn && !equipMode && canDualCut) || Boolean(rulePick)}
               selected={rulePick ? rulePick.picks.filter((p) => p.uid === player).map((p) => p.slot) : target?.uid === player ? target.slots : []}
               onSelect={(slot) => (rulePick ? pickForRule(player, slot) : selectTarget(player, slot))}
             >
@@ -829,31 +832,38 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
 
           {isMyTurn && !equipMode && (
             <div className="bb-cut">
-              <div className="bb-cut__row">
-                <span className="bb-label">Dual Cut</span>
-                {detectorOptions.length > 1 && (
-                  <select
-                    value={detector}
-                    onChange={(e) => {
-                      setDetector(e.target.value as BBDetector);
-                      setTarget(null);
-                    }}
-                    aria-label="Detector"
-                    className="bb-select"
-                  >
-                    {detectorOptions.map((option) => (
-                      <option key={option} value={option}>{DETECTOR_LABEL[option]}</option>
-                    ))}
-                  </select>
-                )}
-                {/* A checkbox, not a dropdown option: X or Y Ray combines with any detector. */}
-                {ready(10) && (
-                  <label className="bb-detector">
-                    <input type="checkbox" checked={useXray} onChange={(e) => { setUseXray(e.target.checked); setXray(null); }} />
-                    {detectorOptions.length > 1 ? "+ X or Y Ray: name 2 values (works with any detector)" : "X or Y Ray: name 2 values"}
-                  </label>
-                )}
-              </div>
+              {dualCutBlocked && (
+                <div className="bb-cut__row">
+                  <span className="bb-muted">{dualCutBlocked}</span>
+                </div>
+              )}
+              {canDualCut && (
+                <div className="bb-cut__row">
+                  <span className="bb-label">Dual Cut</span>
+                  {detectorOptions.length > 1 && (
+                    <select
+                      value={detector}
+                      onChange={(e) => {
+                        setDetector(e.target.value as BBDetector);
+                        setTarget(null);
+                      }}
+                      aria-label="Detector"
+                      className="bb-select"
+                    >
+                      {detectorOptions.map((option) => (
+                        <option key={option} value={option}>{DETECTOR_LABEL[option]}</option>
+                      ))}
+                    </select>
+                  )}
+                  {/* A checkbox, not a dropdown option: X or Y Ray combines with any detector. */}
+                  {ready(10) && (
+                    <label className="bb-detector">
+                      <input type="checkbox" checked={useXray} onChange={(e) => { setUseXray(e.target.checked); setXray(null); }} />
+                      {detectorOptions.length > 1 ? "+ X or Y Ray: name 2 values (works with any detector)" : "X or Y Ray: name 2 values"}
+                    </label>
+                  )}
+                </div>
+              )}
               {(soloReady !== undefined || revealable) && (
                 <div className="bb-cut__row bb-cut__row--actions">
                   {soloReady !== undefined && (
