@@ -1,5 +1,5 @@
 import type { BBGame } from "../../../types";
-import { addLog, advanceDial } from "../engine";
+import { addLog, advanceDial, hasUncutWires, unwrapPublic } from "../engine";
 import { createNumberDeck } from "./numberDeck";
 import type { MissionRule } from "./types";
 
@@ -11,6 +11,8 @@ import type { MissionRule } from "./types";
  * - A value whose 4 wires are cut is discarded from hands and the deck.
  * - A player down to 1 card draws until they get a value that's still in play.
  * - Once only 1 value is left to cut, every number card is discarded and the step stops.
+ * - A player with no wires left puts their cards under the deck (FAQ).
+ * - With the Coffee Mug, the active player skips and takes the face-down card: the dial can't move (FAQ).
  * Cards are public data that the UI hides (honor system).
  */
 export interface GuessingGameState {
@@ -33,8 +35,14 @@ function upkeep(game: BBGame, state: GuessingGameState): GuessingGameState {
   const valuesLeft = Object.keys(game.wireTotals.blue).map(Number).filter((value) => live(game, value));
   if (valuesLeft.length <= 1) return { ...state, hands: {}, deck: [], played: null, over: true };
   let deck = state.deck.filter((value) => live(game, value));
+  const stands = unwrapPublic(game.stands);
+  // FAQ: a player with no wires left puts their cards face down under the deck.
+  game.playerOrder.forEach((uid) => {
+    if (!hasUncutWires(stands[uid] ?? [])) deck = [...deck, ...(state.hands[uid] ?? []).filter((value) => live(game, value))];
+  });
   const hands = Object.fromEntries(
     game.playerOrder.map((uid) => {
+      if (!hasUncutWires(stands[uid] ?? [])) return [uid, []];
       const hand = (state.hands[uid] ?? []).filter((value) => live(game, value));
       // Down to 1 card: draw back up to 2. Dead cards were already discarded from the deck.
       while (hand.length < 2 && deck.length > 0) {

@@ -38,6 +38,8 @@ export interface MissionRule<P extends RuleParams = RuleParams, S = unknown> {
   infoToken?(wire: BBWire, ctx: { game: BBGame; params: P; state: S; stand: BBWire[] }): BBInfoToken | null | undefined;
   /** The Post-it may go in front of a cut wire too (mission 24). */
   postItOnCutWires?: boolean;
+  /** Walkie-Talkies discard a swapped wire's info token instead of moving it (mission 24). */
+  swapDiscardsTokens?: boolean;
   /** Whoever uses equipment: an error if this player may not use this card. */
   canUseEquipment?(uid: string, cardId: number, ctx: { game: BBGame; params: P; state: S }): string | null;
   /** Active player: an error if Reveal Red isn't allowed right now (e.g. mission 13 forces Red Alert). */

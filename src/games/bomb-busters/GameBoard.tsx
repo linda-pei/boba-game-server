@@ -752,7 +752,8 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               </span>
               <div className="bb-values">
                 {allowedDeclarable
-                  .filter((value) => !(value === "yellow" && (detector === "triple" || detector === "super")))
+                  // Detectors only name numbers (FAQ: the Double Detector too).
+                  .filter((value) => !(value === "yellow" && detector !== "none"))
                   .filter((value) => value !== xray)
                   .map((value) => (
                     <button

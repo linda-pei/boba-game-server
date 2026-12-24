@@ -111,7 +111,7 @@ From mission 20 on, missions use all 48 blue wires, one equipment card per playe
     3. The card is revealed. If the active player cut that value this turn, the dial advances 1.
     4. The active player takes the card.
   - **Card upkeep:** any card whose value is fully cut is discarded from hands and the deck. A player down to 1 card draws back up to 2 (dead cards are skipped). When only 1 value is left to cut, every card is discarded and the step stops.
-  - A Coffee Mug (#11) skip doesn't end a turn through the rules, so the face-down card carries over to the next player's turn.
+  - FAQ: with the Coffee Mug (#11), the active player skips their action and takes the face-down card, so the dial can't advance. A player with no wires left puts their cards under the deck. Both are listed as fixes in `Missions-31-42.md`.
 - **30, `audioTimer` + `openDeck`:**
   - The card has no other rules: the audio track gives the instructions and acts as the timer, like 19.
   - The board shows a face-down deck of the 12 number cards and a "Flip the next number card" button that anyone can press. The flipped card is shown to everyone, and the deck reshuffles when it runs out.

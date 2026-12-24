@@ -252,13 +252,15 @@ export function areAdjacent(stands: unknown[][], left: number): boolean {
 
 /**
  * After a Walkie-Talkies swap, re-sort a stand and carry each wire's public slot (cut state, info
- * token) to its new position. The incoming wire starts uncut with no token.
+ * token) to its new position. The incoming wire arrives uncut, with the info token it had on its old
+ * stand, if any (FAQ: tokens travel with their wire).
  */
 export function swapIntoHand(
   hand: BBHandWire[][],
   slots: BBPublicSlot[][],
   giveSlot: number,
   incoming: BBWire,
+  incomingInfo?: BBInfoToken,
 ): { hand: BBHandWire[][]; slots: BBPublicSlot[][]; given: BBHandWire } {
   const { stand } = locateSlot(hand, giveSlot);
   const flat = hand.flat();
@@ -270,7 +272,7 @@ export function swapIntoHand(
     return sortStand([...wires.filter((wire) => wire.id !== given.id), { ...incoming, cut: false }]);
   });
   const nextSlots = nextHand.map((wires) =>
-    wires.map((wire) => (wire.id === incoming.id ? { cut: false } : slotById.get(wire.id) ?? { cut: wire.cut })),
+    wires.map((wire) => (wire.id === incoming.id ? { cut: false, ...(incomingInfo ? { info: incomingInfo } : {}) } : slotById.get(wire.id) ?? { cut: wire.cut })),
   );
   return { hand: nextHand, slots: nextSlots, given };
 }
@@ -304,12 +306,13 @@ export function addBesideToken(game: BBGame, uid: string, value: BBDeclared): BB
 /** The box holds 2 value info tokens of each number 1–12 and 2 yellow ones. */
 export const TOKENS_PER_VALUE = 2;
 
-/** How many value tokens of this kind are still in the box (not in front of a wire or beside a stand). */
+/** How many value tokens of this kind are still in the box (not in front of an uncut wire or beside a stand). */
 export function tokensLeft(game: BBGame, value: BBDeclared): number {
   const matches = (token: BBInfoToken) => (value === "yellow" ? token.color === "yellow" : token.color === "blue" && token.value === value);
+  // A token in front of a cut wire has done its job and can be taken back (FAQ).
   const inFront = Object.values(unwrapPublic(game.stands))
     .flatMap((stands) => stands.flat())
-    .filter((slot) => slot.info && matches(slot.info)).length;
+    .filter((slot) => !slot.cut && slot.info && matches(slot.info)).length;
   const beside = game.playerOrder.flatMap((uid) => besideTokensOf(game, uid)).filter((token) => token === value).length;
   return Math.max(0, TOKENS_PER_VALUE - inFront - beside);
 }

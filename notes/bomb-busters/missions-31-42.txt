@@ -1,0 +1,160 @@
+New constraint cards:
+- Constraint A: You must cut only even cards.
+- Constraint B: You must cut only odd cards.
+- Constraint C: You must cut only wires 1 to 6.
+- Constraint D: You must cut only wires 7 to 12.
+- Constraint E: You must cut only wires 4 to 9.
+- Constraint F: You cannot cut wires 4 to 9.
+- Constraint G: You cannot use equipment cards or your personal equipment constraint.
+- Constraint J: You cannot cut the far-left wire (lowest number on your teammate's house stand).
+- Constraint I: You cannot cut the far-right wire (highest number on your teammate's house).
+- Constraint K: You cannot do a solo cut.
+- Constraint H: If your cut or a cut in your hand fails, do not place an info token and do not reveal a value. You cannot cut a wire indicated by an info token.
+- P.S. Equipment number 4 cannot be used.
+- Constraint L: If the cut fails, advance the detonator 2 spaces instead of 1.
+
+Mission number 31: with 1 hand tied behind my back.
+
+Subtitle: Some constraints we choose, others we don't, but eventually we break free from limitations and reach our true potential.
+
+Setup: 2 out of 3 red, 5 A-to-E cards. Put the 5 constraint cards A to E on the table before taking info tokens, starting with the captain going clockwise. Each player chooses one card and places it face up in front of them. With fewer than 5 bomb disposal experts, the extra constraint cards are discarded. For 2 players, advise choosing against both A + B or both C + D.
+
+Mission rules: Each player must apply their constraint. When a bomb disposal expert cannot apply their constraint at the start of their turn, they flip the card face down and continue playing as usual for the rest of the game. 
+
+Mission number 32: Pranks Aplenty
+Subtitle: You have met some big apples in your time, but this creepy clown has got to be the scariest. It's enough to make you colorophobic, but get up. By the way, the joke's on you: either adapt to his confounding logic every round, or boom.
+Set up two red constraint cards. Shuffle the 12 constraint cards face down. Create a deck by placing it near the board, then flip the top card face up. Two players set up three reds.
+Mission rules:
+- All the bomb disposal experts must apply the visible constraint.
+- At the start of each player's turn, the captain can, after consulting with the other bomb disposal experts, replace the visible constraint card with a new card from the top of the deck.
+- The active bomb disposal expert cannot play due to the constraint. They say so and skip the turn.
+- The detonator dial does not advance.
+- The constraint does not apply to the "Reveal Your Red Wires" action.
+
+Mission number 33: What happens in Vegas?
+
+Subtitle: One clown is never enough.
+
+Now, G, Clowny and his 11 friends have attached a bomb to the casino safe. Will this be game on or game over?
+
+Setup: 2 out of 3 reds, odd and even tokens. Replace all info tokens with even and odd tokens. Return info tokens to box. During setup, instead of playing info token, put odd/even token instead. 2 players, setup is 3 reds.
+
+Mission rules: For the whole mission, always use even/odd tokens instead of info tokens. For setup, when the action fails, when you make a mistake, and with equipment number 4 
+
+Mission number 34: The Weakest Link
+Subtitle: If you follow the change of command, you will eventually find it, but how can you tell? It could even be you.
+1. Set up 1 red, 5 constraint cards A to E.
+2. Once you've decided who has the role of captain, shuffle the character cards, making sure the captain card is included, and deal 1 to each player. Thus, the first player will not necessarily end up with the captain card.
+3. Captain card.
+4. Shuffle constraint cards A to E and deal 1 face down to each player.
+5. Do not look at the remaining cards.
+6. Each bomb disposal expert secretly looks at their 2 cards.
+7. Whoever holds the captain card is now the weakest link, but they must not let anyone know.
+8. Instead, only the weakest link constraint must apply.
+9. Only the weakest link must apply their constraint.
+10. The other players will examine their cards but will not apply their constraints.
+2 players: Mission Impossible. This mission cannot be played with 2 players.
+Mission rules:
+- While character cards are hidden, the bomb experts have no personal equipment.
+- The weakest link must apply their character card every turn without discussing or revealing it.
+- They cannot play on their turn because of the constraint.
+- The detonator dial advances 2 spaces.
+- All bomb disposal experts discard their constraint and character cards.
+- The other bomb disposal experts play as usual, ignoring their constraint card.
+- At the start of their turn, they can point out the weakest link and guess their constraint card by describing it, without consulting the others.
+- If their guess is wrong, either about the identity or the constraint, the Diner Doubt advances 1 space.
+- If the guess is right, all character cards are placed face up.
+- All constraint cards are discarded.
+- The game continues, and all personal equipment is immediately usable.
+
+Mission number 35: No link, single wire.
+
+Subtitle: This lonely wire is hardwired.
+
+Set up 2 out of 3 red, 4 yellow X token.
+
+Before shuffling the red and yellow wires into the blue wires, give each bomb disposal expert 1 blue wire face down per stand. This wire is not sorted in any order but is placed on the far right of the tile stand. Put an X token to indicate the value. Shuffle the other wires and deal them as usual.
+
+If equipment number 2 is drawn, discard it and replace with a new one.
+
+Two-player setup: 3 red, 4 yellow.
+
+Mission rules: The wires indicated by the X token can be cut in the normal way by a dual or solo cut, but can only be cut after all 4 yellows have been cut.
+
+Use of equipment: Equipment cards cannot be used on X wires. X wires ignore all equipment, including personal, super, and general radar. 
+
+Mission number 36: Panic Under the Palm Trees.
+Subtitle: Welcome to Bora Bora. It's paradise, but not today. Today there will be no cannonballing into the pool.
+Set up 1 out of 3 red, 2 yellow equipment cards, and the number cards and the sequencing.
+- Shuffle the number cards and deal 5 of them to the order in face-up lines. Do not reorder.
+- The captain chooses to put the sequence card on either end with the arrow pointing towards the line, so it can be either in forward order or in reverse order for the 5 numbers.
+- 2 players set up 2 out of 3 red or yellow.
+Mission rules:
+- Wires with value matching any visible number cards must be cut in the order shown by the sequence diagram.
+- Each time a bomb disposal expert cuts 2 wires of the number adjacent to the sequence card, they remove the number card and can choose to put the sequence card at either end of the line of cards again: either the front, which will put it in forward order, or the back, which will put it in reverse order.
+- Wires with values not matching the visible number cards can be cut at any time.
+
+Mission number 37: Joker's Gone Wild.
+Subtitle: He is either screwy or has a loose wire. Every time you make progress, he moves the goalpost. This clown is really getting on your nerves.
+Setup: 2 red, 12 constraint cards.
+Shuffle the 12 constraint cards face down. Create a deck by placing it near the board. Place the first, flip the first card face up.
+2-player setup: 3 red.
+Mission rules:
+- All the bomb disposal experts must apply the visible constraint on their turn.
+- Each time 4 wires of a value have been cut, replace the visible constraint card with the top card of the deck.
+- If an active bomb disposal expert cannot play due to the constraint, they say so and skip the turn.
+- The detonator dial does not advance, but if none of the bomb disposal experts can play during a whole round, the detonator dial advances 1 space and the constraint is replaced.
+- Once the deck is empty, there are no more constraints used during the mission.
+- These constraints do not apply to the "Reveal Your Real Wires" action.
+
+Mission number 38: Knit a Wire, Purl a Wire.
+Subtitle: The captain has a special mission nobody else can help with. One special wire will need a crafty captain's touch.
+Set up 2 red. When wires are dealt, the captain flips one of their wires around without looking at it and places it at the far right end of their wire at the tile stand. Its value will face their teammates, and it will likely be out of order. 2 players set up 3 ref.
+Mission rules:
+- The captain is the only bomb disposal expert who can cut the flipped-around wire.
+- They must cut it themselves using a regular cut action, but without using equipment or double detonate.
+- If that cut action fails, the bomb explodes.
+- No other bomb disposal expert can cut the captain's flipped-around wire.
+- If a bomb disposal expert has no possibility of standing to cut the captain's flipped-around wire, they must skip their turn, and the detonator moves forward 1 space.
+
+Mission number 39: The Four Noble Wires. Subtitle: According to Doctor Strange Wire, cutting the correct four wires at just the right time will reveal invaluable information. 
+Set up 2 out of 3 red, 4 yellow number cards. Do not put equipment cards on the board. Put any number card face up on the first equipment space on the board. Randomly take 8 number cards face down and create a deck by placing it near the board.
+
+Instead of choosing their info token, everyone takes one at random and puts it in a correct place in front of their tile stand, or, if they don't have a wire matching the value of their tile stand, put it beside their hand. If a yellow token is drawn, return to supply and draw a replacement token.
+
+2 players set up: 3 red, 4 yellow.
+
+Mission rules: The 4 wires whose value matches the face-up number card must be cut at the same time.
+
+Special action for this mission: Indicate and cut the 4 wires matching the number card value, even if you don't have any of these wires in your hand. If you fail, the bomb will explode.
+
+Until this mission's special action has been taken, at the end of the round, before the captain's turn, discard the top card of the number deck. After the special action has been taken, equally deal all remaining number cards left in the deck among the bomb disposal experts, starting with the captain, going clockwise. Then each bomb disposal expert puts one info token matching a value from the number card they received near their tile stand. They have no info token. This value, they ignore. 
+
+Mission number 40: Hard to Die (A Christmas Tale)
+
+Subtitle: You visit the Fox Plaza Tower to celebrate the team for Christmas, but things have gotten out of control. It's hard to communicate when you are stuck in an air duct trying to defuse a hostage taker's bomb. Welcome to the party, pal.
+
+Setup: 3 red, then ×1, ×2, ×3 tokens. Replace the info tokens with the ×1, ×2, ×3 during setup. Use the ×1, ×2, ×3. 2-player setup. During setup, the captain does not put an info token in front of their tile stand.
+
+Mission rules for the whole mission: always use ×2, ×2, ×1, ×2, ×3 instead of info tokens during setup. When action fails, and with equipment number 4 
+
+Mission number 41: Latin Bombshell. Para bailar la bomba, which means "shoot another bomb" in Spanish. Well, not really. Something is always lost in translation. This bomb is a hot one, so keep a cool head.
+- Set up 1 out of 3 red, yellow × number of players, max 4.
+- Do not shuffle the yellow wires with the other wires. They are tripwires.
+- Deal 1 face down to each bomb disposal expert.
+- With 5 bomb disposal experts, do not give a yellow wire to the captain.
+- Set the detonator dial to the space 1, so there's 1 before exploding.
+- Instead of choosing their info token, everyone takes 1 at random and puts it in a correct space in front of the task stand, or, if they don't have a wire matching the value, puts it beside their task.
+- If the false bottom equipment is drawn, discard it and replace it with a new card.
+2-player setup: 2 out of 3 red, 2 yellow.
+Mission rules: The yellow wires, called trip wires, are not cut in the regular way. They are cut one by one.
+Special action for this mission: On their turn, a bomb disposal expert can point out one of their teammates' trip wires.
+- If this action succeeds, the yellow wire that was identified is revealed. The detonator moves back 1 space.
+- The action fails: 1 info token is put there. The detonator advances 1 space.
+- If the bomb disposal expert has only their own tripwire in their hand and any red wire, they skip their turn.
+
+Mission number 42: It's time to run away and join the circus.
+
+Subtitle: When you received the Joker's invitation, you should have guessed it would be to a spectacle. One thing's for certain: nothing has prepared you for the mayhem you will experience in this mission.
+
+Setup: 1 out of 3 red, 4 yellow, special audio file: https://cdn.pegasus.de/public/media/96/d0/2a/1759224868/BB-Final_Mission-42.mp3?ts=1759240277

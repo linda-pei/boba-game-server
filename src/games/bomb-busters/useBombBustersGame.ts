@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { doc, onSnapshot, runTransaction, writeBatch, type Transaction } from "firebase/firestore";
 import { db } from "../../firebase";
-import type { BBDeclared, BBDetector, BBGame, BBHand, BBHandWire, BBPendingAction, Room } from "../../types";
+import type { BBDeclared, BBDetector, BBGame, BBHand, BBHandWire, BBInfoToken, BBPendingAction, Room } from "../../types";
 import {
   addLog,
   canDeclare,
@@ -50,6 +50,7 @@ import {
   buildMissionWithRules,
   cutWithRules,
   deadlyCheck,
+  endTurnEffects,
   equipmentUnlockCheck,
   finishTurnWithRules,
   ruleCanCut,
@@ -60,6 +61,7 @@ import {
   ruleCanUseEquipment,
   ruleInfoToken,
   rulePostItOnCut,
+  ruleSwapDiscardsTokens,
   setupInfoPolicy,
   unlockableTotals,
   wrongGuessLoss,
@@ -257,9 +259,8 @@ export async function declareDualCut(
       const objection = ruleCanCut(game, value);
       if (objection) throw new Error(objection);
     }
-    if ((detector === "triple" || detector === "super") && values.includes("yellow")) {
-      throw new Error("The Triple and Super Detectors can't name yellow.");
-    }
+    // FAQ: detectors (the Double Detector too) only name numbers 1–12, never yellow.
+    if (detector !== "none" && values.includes("yellow")) throw new Error("Detectors can't name yellow.");
 
     const targetStands = unwrapPublic(game.stands)[target];
     const targetSlots = targetStands.flat();
@@ -517,7 +518,9 @@ export async function passTurnWithCoffee(roomCode: string, uid: string, nextPlay
     if (game.turn !== uid) throw new Error("Use the Coffee Mug on your own turn.");
     if (!game.playerOrder.includes(nextPlayer)) throw new Error("Choose a player.");
     if (!unwrapPublic(game.stands)[nextPlayer].flat().some((slot) => !slot.cut)) throw new Error("That player has no wires left.");
-    return addLog({ ...spendEquipment(game, 11, uid), turn: nextPlayer, stabilized: false }, `☕ ${mention(uid)} passed the turn to ${mention(nextPlayer)}.`);
+    // Skipping still ends the turn for the rules (e.g. mission 29: take the face-down card).
+    const skipped = endTurnEffects(spendEquipment(game, 11, uid), uid);
+    return addLog({ ...skipped, turn: nextPlayer, stabilized: false }, `☕ ${mention(uid)} passed the turn to ${mention(nextPlayer)}.`);
   });
 }
 
@@ -610,30 +613,40 @@ export async function startWalkieTalkies(roomCode: string, uid: string, to: stri
   });
 }
 
-/** Swap the incoming wire into your stand in place of `giveSlot`, keeping public slots in step. */
-async function swapOwnWire(transaction: Transaction, roomCode: string, uid: string, giveSlot: number) {
+/**
+ * Swap the incoming wire into your stand in place of `giveSlot`, keeping public slots in step. Info
+ * tokens travel with their wires (FAQ), unless the mission discards them (24): `incomingInfo` is the
+ * arriving wire's token, and `givenInfo` the leaving wire's.
+ */
+async function swapOwnWire(transaction: Transaction, roomCode: string, uid: string, giveSlot: number, incomingInfo: (game: BBGame) => BBInfoToken | undefined) {
   const { gameRef, handRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
   const handSnap = await transaction.get(handRef);
   const incoming = ((handSnap.data() as BBHand).incoming ?? [])[0];
   if (!incoming) throw new Error("No wire has arrived yet.");
   const publicStands = unwrapPublic(game.stands);
-  const swapped = swapIntoHand(hand, publicStands[uid], giveSlot, incoming);
+  const discard = ruleSwapDiscardsTokens(game);
+  const arriving = discard ? undefined : incomingInfo(game);
+  const givenInfo = discard ? undefined : publicStands[uid].flat()[giveSlot]?.info;
+  const swapped = swapIntoHand(hand, publicStands[uid], giveSlot, incoming, arriving);
   transaction.update(handRef, { stands: wrapHand(swapped.hand), incoming: [] });
   const stands = wrapPublic({ ...publicStands, [uid]: swapped.slots });
   // Positions on this stand shifted, so drop this player's labels.
-  return { gameRef, game: { ...game, stands, labels: game.labels.filter((label) => label.uid !== uid) }, given: swapped.given };
+  return { gameRef, game: { ...game, stands, labels: game.labels.filter((label) => label.uid !== uid) }, given: swapped.given, givenInfo };
 }
 
 /** Walkie-Talkies, step 2 (the teammate's client): hand a wire back. */
 export async function returnWalkieTalkies(roomCode: string, uid: string, giveSlot: number): Promise<void> {
   await runTransaction(db, async (transaction) => {
-    const { gameRef, game, given } = await swapOwnWire(transaction, roomCode, uid, giveSlot);
+    // The wire arriving from the initiator brings the token in front of it on their stand.
+    const fromInitiator = (game: BBGame) => (game.pendingSwap ? unwrapPublic(game.stands)[game.pendingSwap.by]?.flat()[game.pendingSwap.fromSlot]?.info : undefined);
+    const { gameRef, game, given, givenInfo } = await swapOwnWire(transaction, roomCode, uid, giveSlot, fromInitiator);
     const swap = game.pendingSwap;
     if (!swap || swap.to !== uid || swap.stage !== "await-target") throw new Error("There's no swap waiting for you.");
     transaction.update(doc(db, "games", roomCode, "hands", swap.by), {
       incoming: [{ id: given.id, color: given.color, sortKey: given.sortKey }],
     });
-    transaction.set(gameRef, addLog({ ...game, pendingSwap: { ...swap, stage: "await-return" } }, `📻 ${mention(uid)} hands back their wire #${giveSlot + 1}.`));
+    const pendingSwap = { ...swap, stage: "await-return" as const, ...(givenInfo ? { returnInfo: givenInfo } : {}) };
+    transaction.set(gameRef, addLog({ ...game, pendingSwap }, `📻 ${mention(uid)} hands back their wire #${giveSlot + 1}.`));
   });
 }
 
@@ -643,7 +656,7 @@ export async function finishWalkieTalkies(roomCode: string, uid: string): Promis
     const snapshot = await transaction.get(doc(db, "games", roomCode));
     const swap = (snapshot.data() as BBGame | undefined)?.pendingSwap;
     if (!swap || swap.by !== uid || swap.stage !== "await-return") return;
-    const { gameRef, game } = await swapOwnWire(transaction, roomCode, uid, swap.fromSlot);
+    const { gameRef, game } = await swapOwnWire(transaction, roomCode, uid, swap.fromSlot, (current) => current.pendingSwap?.returnInfo);
     transaction.set(gameRef, { ...game, pendingSwap: null });
   });
 }

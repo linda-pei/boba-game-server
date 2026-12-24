@@ -6,6 +6,7 @@ import {
   buildMissionWithRules,
   cutWithRules,
   deadlyCheck,
+  endTurnEffects,
   finishTurnWithRules,
   ruleCanClaimTurn,
   ruleCanCut,
@@ -16,6 +17,7 @@ import {
   ruleEquipmentFaceDown,
   ruleInfoToken,
   rulePostItOnCut,
+  ruleSwapDiscardsTokens,
   setupInfoPolicy,
   unlockableTotals,
   wrongGuessLoss,
@@ -216,6 +218,14 @@ describe("timer, free turns and audio (missions 10 & 19)", () => {
     expect(ruleCanClaimTurn(emptied, "c")).toMatch(/no wires/);
   });
 
+  it("free turns: the only player with wires left may go again (FAQ)", () => {
+    const playing = startPlayWithRules(buildMissionWithRules(["a", "b", "c"], getMission(10), seeded(3)).game, 0);
+    const empty = (stands: BBGame["stands"][string]) => stands.map((stand) => ({ slots: stand.slots.map(() => ({ cut: true })) }));
+    const alone = { ...playing, stands: { ...playing.stands, b: empty(playing.stands.b), c: empty(playing.stands.c) } };
+    const after = finishTurnWithRules({ ...alone, turn: "a" }, "a", 1);
+    expect(ruleCanClaimTurn(after, "a")).toBeNull();
+  });
+
   it("audio timer: records when the track starts", () => {
     const playing = startPlayWithRules(buildMissionWithRules(["a", "b"], getMission(19), seeded(4)).game, 42);
     expect(playing.ruleState.audioTimer).toEqual({ startedAt: 42 });
@@ -334,6 +344,8 @@ describe("missions 20–30", () => {
     expect(ruleInfoToken(game, blueWire(9, 1), stand)).toBeNull();
     expect(ruleInfoToken(game, { id: "R4.5", color: "red", sortKey: 4.5 }, stand)).toBeNull();
     expect(rulePostItOnCut(game)).toBe(true);
+    expect(ruleSwapDiscardsTokens(game)).toBe(true);
+    expect(ruleSwapDiscardsTokens(buildMissionWithRules(["a", "b", "c"], getMission(21), seeded(1)).game)).toBe(false);
   });
 
   it("22: setup tokens go beside the stand; 2 yellow cuts start a give-left draft that pauses play", () => {
@@ -468,6 +480,25 @@ describe("missions 20–30", () => {
     expect((game.ruleState.guessingGame as GuessingGameState).hands.a).toContain(card);
     expect(game.turn).toBe("b");
     expect(guessGiver(game)).toBe("a");
+  });
+
+  it("29 (FAQ): the Coffee Mug skip takes the face-down card without moving the dial; players out of wires give their cards to the deck", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(29), seeded(7));
+    let game = playing(built.game);
+    const card = (game.ruleState.guessingGame as GuessingGameState).hands.c[0];
+    game = playGuessCard(game, "c", card);
+    const skipped = endTurnEffects(game, "a");
+    expect(skipped.dial.wrongGuesses).toBe(0);
+    expect((skipped.ruleState.guessingGame as GuessingGameState).hands.a).toContain(card);
+    expect((skipped.ruleState.guessingGame as GuessingGameState).played).toBeNull();
+
+    // b runs out of wires: their cards go under the deck at the next upkeep.
+    const before = skipped.ruleState.guessingGame as GuessingGameState;
+    const out = { ...skipped, stands: { ...skipped.stands, b: skipped.stands.b.map((stand) => ({ slots: stand.slots.map(() => ({ cut: true })) })) } };
+    const wire = built.hands.a.flat().findIndex((w) => w.color === "blue");
+    const after = cutWithRules(out, "a", wire, built.hands.a.flat()[wire]).ruleState.guessingGame as GuessingGameState;
+    expect(after.hands.b).toEqual([]);
+    expect(after.deck).toEqual(expect.arrayContaining(before.hands.b));
   });
 
   it("30: the number deck flips one card at a time and reshuffles when empty", () => {

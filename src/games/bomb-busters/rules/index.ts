@@ -202,6 +202,11 @@ export function ruleInfoToken(game: BBGame, wire: BBWire, stand: BBWire[], env: 
   return infoTokenFor(wire);
 }
 
+/** Whether Walkie-Talkies discard a swapped wire's info token this mission (instead of moving it). */
+export function ruleSwapDiscardsTokens(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
+  return rulesOf(game, env).some(({ rule }) => rule.swapDiscardsTokens);
+}
+
 /** Whether the Post-it may mark a cut wire this mission. */
 export function rulePostItOnCut(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
   return rulesOf(game, env).some(({ rule }) => rule.postItOnCutWires);
@@ -245,18 +250,22 @@ export function ruleLossReason(game: BBGame, now: number = Date.now(), env: Rule
   return null;
 }
 
+/** Rules' end-of-turn effects (e.g. mission 29 reveals its face-down card); also run by the Coffee Mug's skip. */
+export function endTurnEffects(game: BBGame, actor: string, env: RuleEnv = DEFAULT_RULE_ENV): BBGame {
+  let ended = game;
+  for (const { rule, params } of rulesOf(ended, env)) {
+    if (!rule.onTurnEnd) continue;
+    const result = rule.onTurnEnd(actor, { game: ended, params, state: stateOf(ended, rule.id) });
+    ended = { ...(result.game ?? ended), ruleState: { ...(result.game ?? ended).ruleState, [rule.id]: result.state } };
+  }
+  return ended;
+}
+
 /** End a turn: win/lose checks, then the next player (or a rule's choice, e.g. an open turn). */
 export function finishTurnWithRules(game: BBGame, actor: string, now: number = Date.now(), env: RuleEnv = DEFAULT_RULE_ENV): BBGame {
   const lost = game.phase !== "mission-lost" ? ruleLossReason(game, now, env) : null;
   if (lost) return loseMission(game, lost);
-  let ended = game;
-  if (!isMissionWon(unwrapPublic(game.stands))) {
-    for (const { rule, params } of rulesOf(ended, env)) {
-      if (!rule.onTurnEnd) continue;
-      const result = rule.onTurnEnd(actor, { game: ended, params, state: stateOf(ended, rule.id) });
-      ended = { ...(result.game ?? ended), ruleState: { ...(result.game ?? ended).ruleState, [rule.id]: result.state } };
-    }
-  }
+  const ended = isMissionWon(unwrapPublic(game.stands)) ? game : endTurnEffects(game, actor, env);
   let next = finishTurn(ended, actor);
   if (next.phase !== "playing") return next;
   for (const { rule, params } of rulesOf(next, env)) {

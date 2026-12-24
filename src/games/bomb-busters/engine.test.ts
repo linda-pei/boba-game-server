@@ -378,5 +378,8 @@ describe("equipment helpers", () => {
     expect(result.hand[0].map((w) => w.sortKey)).toEqual([2, 5, 6]);
     expect(result.slots[0]).toEqual([slots[0][0], slots[0][1], { cut: false }]);
     expect(() => swapIntoHand(h, slots, 0, blue(6))).toThrow();
+    // FAQ: an info token travels with its wire.
+    const withToken = swapIntoHand(h, slots, 2, blue(6), { color: "blue", value: 6 });
+    expect(withToken.slots[0][2]).toEqual({ cut: false, info: { color: "blue", value: 6 } });
   });
 });

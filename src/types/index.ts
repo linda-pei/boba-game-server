@@ -845,7 +845,14 @@ export interface BBGame {
   /** Stabilizer (#9) is active for the current player's Dual Cut. */
   stabilized: boolean;
   /** Walkie-Talkies (#2): `by` has handed a wire to `to`, who must hand one back. */
-  pendingSwap: { by: string; to: string; fromSlot: number; stage: "await-target" | "await-return" } | null;
+  pendingSwap: {
+    by: string;
+    to: string;
+    fromSlot: number;
+    stage: "await-target" | "await-return";
+    /** The info token in front of the wire handed back, which travels with it (FAQ). */
+    returnInfo?: BBInfoToken;
+  } | null;
   /** Per-rule state, keyed by rule id; each rule module owns and types its own entry. */
   ruleState: Record<string, unknown>;
   log: { at: number; text: string }[];
