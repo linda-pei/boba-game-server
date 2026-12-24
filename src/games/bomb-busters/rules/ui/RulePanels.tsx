@@ -751,33 +751,46 @@ export function TripwireAction({ game, uid, roomCode, requestPick }: RulePanelPr
   );
 }
 
-/** Mission 38: the captain's Solo Cut that includes their flipped wire (a miss explodes). */
+/** Mission 38: the captain's Solo Cut that includes their flipped wire (a miss explodes), behind one button. */
 export function FlippedSoloAction({ game, uid, roomCode, hand }: RulePanelProps) {
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const myTurn = game.phase === "playing" && game.turn === uid && !game.pendingAction && !game.pendingSwap;
   const flipped = flippedIndex(game, uid);
   if (!myTurn || flipped === -1 || !hand || ruleCanSolo(game)) return null;
   const wires = hand.flat();
   const values: BBDeclared[] = [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow"];
+  // Values where your visible wires plus the flipped one would be every remaining wire of that value.
   const options = values.filter((value) => {
     if (ruleCanCut(game, value)) return false;
     const visible = wires.filter((wire, index) => index !== flipped && !wire.cut && wireMatches(wire, value)).length;
     const remaining = value === "yellow" ? game.wireTotals.yellow - game.cutCounts.yellow : (game.wireTotals.blue[value] ?? 0) - (game.cutCounts.blue[value] ?? 0);
     return visible > 0 && visible + 1 === remaining;
   });
+  if (options.length === 0) return null;
+  if (!open) {
+    return (
+      <button className="btn btn--secondary btn--sm" type="button" onClick={() => setOpen(true)}>
+        ✂️ Solo Cut with my flipped wire…
+      </button>
+    );
+  }
   return (
     <>
+      <span className="bb-muted">Your flipped wire is one of these (a miss explodes):</span>
       {options.map((value) => (
         <button
           key={String(value)}
           className="btn btn--danger btn--sm"
           type="button"
-          title="If your flipped wire isn't this value, the bomb explodes."
           onClick={() => void soloCut(roomCode, uid, value, true).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't cut."))}
         >
-          Solo Cut {describeDeclared(value)} + my flipped wire
+          {describeDeclared(value)}
         </button>
       ))}
+      <button className="btn btn--ghost btn--sm" type="button" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
       {error && <span className="bb-muted">{error}</span>}
     </>
   );
