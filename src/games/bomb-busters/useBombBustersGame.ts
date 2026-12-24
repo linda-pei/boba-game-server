@@ -28,6 +28,7 @@ import {
   sameValue,
   swapIntoHand,
   wrapPublic,
+  wireMatches,
   placeInfoToken,
   resolveDualCut,
   rewind,
@@ -53,9 +54,17 @@ import {
   endTurnEffects,
   equipmentUnlockCheck,
   finishTurnWithRules,
+  applyCantPlay,
+  cantPlayOption,
   ruleCanCut,
   ruleCanClaimTurn,
+  ruleCanPointAt,
   ruleCanReveal,
+  ruleCanSolo,
+  ruleCanUseDoubleDetector,
+  ruleFailDial,
+  ruleFailPlacesToken,
+  ruleLockedSlot,
   ruleLossReason,
   startPlayWithRules,
   ruleCanUseEquipment,
@@ -258,6 +267,10 @@ export async function declareDualCut(
     for (const value of values) {
       const objection = ruleCanCut(game, value);
       if (objection) throw new Error(objection);
+      // Your own matching wire gets cut too, so it can't be one a rule locks (e.g. 35's X wire).
+      if (!hand.flat().some((wire, index) => !wire.cut && wireMatches(wire, value) && !ruleLockedSlot(game, uid, index))) {
+        throw new Error(`Your ${describeDeclared(value)} can't be cut yet.`);
+      }
     }
     // FAQ: detectors (the Double Detector too) only name numbers 1–12, never yellow.
     if (detector !== "none" && values.includes("yellow")) throw new Error("Detectors can't name yellow.");
@@ -266,7 +279,9 @@ export async function declareDualCut(
     const targetSlots = targetStands.flat();
     if (slots.some((slot) => !targetSlots[slot])) throw new Error("No such wire.");
     if (detector === "super" && slots.length === 0) throw new Error("Point at a stand.");
-    const pointed = detector === "super" ? uncutOnStand(targetStands, slots[0]).filter((slot) => !isXSlot(targetStands, slot)) : slots;
+    // The Super Detector skips wires that can't be pointed at (X wires, a constraint's wires).
+    const pointed =
+      detector === "super" ? uncutOnStand(targetStands, slots[0]).filter((slot) => !isXSlot(targetStands, slot) && !ruleCanPointAt(game, target, slot)) : slots;
     if (detector !== "super" && (new Set(pointed).size !== pointed.length || pointed.length !== DETECTOR_SLOTS[detector])) {
       throw new Error(`Point at ${DETECTOR_SLOTS[detector]} wire${DETECTOR_SLOTS[detector] === 1 ? "" : "s"}.`);
     }
@@ -275,10 +290,16 @@ export async function declareDualCut(
     if ((detector !== "none" || alsoDeclared !== undefined) && pointed.some((slot) => isXSlot(targetStands, slot))) {
       throw new Error("Equipment can't point at an X wire.");
     }
+    for (const slot of pointed) {
+      const objection = ruleCanPointAt(game, target, slot);
+      if (objection) throw new Error(objection);
+    }
     if (pointed.length === 0 || pointed.some((slot) => !targetSlots[slot] || targetSlots[slot].cut)) throw new Error("That wire is already cut.");
 
     let next = game;
     if (detector === "double") {
+      const constrained = ruleCanUseDoubleDetector(game, uid);
+      if (constrained) throw new Error(constrained);
       if (!hasDoubleDetector(game, uid)) throw new Error(game.characters[uid]?.removed ? "You have no Double Detector this mission." : "Your Double Detector is used up.");
       next = { ...next, characters: { ...next.characters, [uid]: { used: true } } };
     }
@@ -373,9 +394,11 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       : `${mention(uid)}'s wire was a ${describeWire(wires[slot])}`;
     // A rule may swap the token (even/odd, ×N) or allow none (×N can't show 4).
     const shown = ruleInfoToken(game, wires[slot], standOf(hand, slot));
-    const token = shown && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
+    const token = shown && ruleFailPlacesToken(game, pending.by) && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
     const marked = token ? placeInfoToken(game, uid, slot, token) : game;
-    const wrong = game.stabilized ? marked : advanceDial(marked);
+    // Constraint L: a miss moves the dial 2 spaces.
+    let wrong = marked;
+    if (!game.stabilized) for (let step = 0; step < ruleFailDial(game, pending.by) && wrong.phase !== "mission-lost"; step += 1) wrong = advanceDial(wrong);
     const text = game.stabilized
       ? `🛡️ ${guessed}, but ${actual}. The Stabilizer kept the dial still.`
       : wrong.phase === "mission-lost"
@@ -398,7 +421,9 @@ export async function completeOwnCut(roomCode: string, uid: string, choice?: num
     if (game.phase !== "resolving" || pending?.kind !== "own-cut" || pending.by !== uid) return { status: "done" };
 
     const wires = hand.flat();
-    const options = wires.flatMap((wire, index) => (!wire.cut && resolveDualCut([wire], pending.declared).result === "success" ? [index] : []));
+    const options = wires.flatMap((wire, index) =>
+      !wire.cut && resolveDualCut([wire], pending.declared).result === "success" && !ruleLockedSlot(game, uid, index) ? [index] : [],
+    );
     if (options.length === 0) throw new Error("No matching wire left to cut.");
     if (options.length > 1 && (choice === undefined || !options.includes(choice))) {
       return { status: "needs-choice", choose: "own", options };
@@ -414,10 +439,11 @@ export async function soloCut(roomCode: string, uid: string, declared: BBDeclare
   await runTransaction(db, async (transaction) => {
     const { gameRef, handRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     if (game.phase !== "playing" || game.turn !== uid || game.pendingAction) throw new Error("It's not your turn.");
-    const objection = ruleCanCut(game, declared);
+    const objection = ruleCanCut(game, declared) ?? ruleCanSolo(game);
     if (objection) throw new Error(objection);
     const indices = soloCutIndices(hand, declared, game.wireTotals, game.cutCounts);
     if (!indices) throw new Error("You don't hold every remaining wire of that value.");
+    if (indices.some((index) => ruleLockedSlot(game, uid, index))) throw new Error("One of those wires can't be cut yet.");
 
     const wires = hand.flat();
     let nextHand = hand;
@@ -924,5 +950,18 @@ export async function flipNextNumber(roomCode: string, uid: string): Promise<voi
     const next = flipOpenDeck(game);
     const flipped = (next.ruleState.openDeck as OpenDeckState).flipped;
     return addLog(next, `🃏 ${mention(uid)} flipped number card ${flipped[flipped.length - 1]}.`);
+  });
+}
+
+// ---- Can't play (constraints, missions 9/16/36's stuck sequence, 38) ----
+
+/** The active player can't make any allowed cut: the mission's rule decides what happens (flip, skip, explode…). */
+export async function declareCantPlay(roomCode: string, uid: string): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    if (game.phase !== "playing" || game.turn !== uid || game.pendingAction || game.pendingSwap) throw new Error("It's not your turn.");
+    if (!cantPlayOption(game, uid, hand)) throw new Error("You can still play.");
+    const result = applyCantPlay(game, uid, hand);
+    transaction.set(gameRef, addLog(result.endTurn ? finishTurnWithRules(result.game, uid) : result.game, result.log));
   });
 }

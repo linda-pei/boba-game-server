@@ -26,11 +26,16 @@ import {
 import { getEquipment } from "./equipment";
 import { MISSIONS, getMission } from "./missions";
 import {
+  cantPlayOption,
   deadlyCheck,
   describeRules,
   ruleCanCut,
+  ruleCanPointAt,
   ruleCanReveal,
+  ruleCanSolo,
+  ruleCanUseDoubleDetector,
   ruleCanUseEquipment,
+  ruleLockedSlot,
   ruleEquipmentFaceDown,
   ruleInfoToken,
   rulePostItOnCut,
@@ -44,6 +49,7 @@ import {
   openFalseBottom,
   answerRadar,
   completeOwnCut,
+  declareCantPlay,
   declareDualCut,
   finishWalkieTalkies,
   passTurnWithCoffee,
@@ -554,16 +560,18 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const myMissing = missingValues(myWires);
   const besideOptions = myMissing.filter((value) => !besideTokensOf(game, uid).includes(value) && tokensLeft(game, value) > 0);
 
-  const declarable: BBDeclared[] = [
-    ...new Set(myWires.filter((wire) => !wire.cut && wire.color === "blue").map((wire) => wire.sortKey)),
-  ].sort((a, b) => a - b);
-  if (myWires.some((wire) => !wire.cut && wire.color === "yellow")) declarable.push("yellow");
+  // Values you could name: you hold an uncut wire of it that no rule locks (e.g. mission 35's X wire).
+  const cuttableMine = myWires.filter((wire, index) => !wire.cut && !ruleLockedSlot(game, uid, index));
+  const declarable: BBDeclared[] = [...new Set(cuttableMine.filter((wire) => wire.color === "blue").map((wire) => wire.sortKey))].sort((a, b) => a - b);
+  if (cuttableMine.some((wire) => wire.color === "yellow")) declarable.push("yellow");
   // Values a mission rule forbids right now (e.g. out of sequence) aren't offered.
   const allowedDeclarable = declarable.filter((value) => !ruleCanCut(game, value));
   // With nothing you may name (e.g. mission 18 before the cutter is chosen), there's no Dual Cut to make.
   const canDualCut = allowedDeclarable.length > 0;
   const dualCutBlocked = declarable.length > 0 && !canDualCut ? ruleCanCut(game, declarable[0]) : null;
-  const soloOptions = allowedDeclarable.filter((value) => soloCutIndices(myStands, value, game.wireTotals, game.cutCounts));
+  const soloOptions = ruleCanSolo(game)
+    ? []
+    : allowedDeclarable.filter((value) => soloCutIndices(myStands, value, game.wireTotals, game.cutCounts)?.every((index) => !ruleLockedSlot(game, uid, index)));
   const soloIndices = (value: BBDeclared) => soloCutIndices(myStands, value, game.wireTotals, game.cutCounts) ?? [];
   const soloValueOf = (wire: BBHandWire): BBDeclared | null => {
     const value: BBDeclared = wire.color === "yellow" ? "yellow" : wire.sortKey;
@@ -576,7 +584,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     return indices.length === soloSelected.length && indices.every((index) => soloSelected.includes(index));
   });
   const detectorOptions: BBDetector[] = ["none"];
-  if (hasDoubleDetector(game, uid)) detectorOptions.push("double");
+  if (hasDoubleDetector(game, uid) && !ruleCanUseDoubleDetector(game, uid)) detectorOptions.push("double");
   if (ready(3)) detectorOptions.push("triple");
   if (ready(5)) detectorOptions.push("super");
 
@@ -600,7 +608,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const selectTarget = (player: string, slot: number) => {
     const stands = unwrapPublic(game.stands)[player] ?? [];
     if (detector === "super") {
-      setTarget({ uid: player, slots: uncutOnStand(stands, slot).filter((index) => !isXSlot(stands, index)) });
+      setTarget({ uid: player, slots: uncutOnStand(stands, slot).filter((index) => !isXSlot(stands, index) && !ruleCanPointAt(game, player, index)) });
       return;
     }
     setTarget((current) => {
@@ -684,6 +692,8 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
 
   // A rule can forbid Reveal Red (mission 13: those reds go through Red Alert instead).
   const revealable = canRevealRed(myStands, deadlyCheck(game)) && !ruleCanReveal(game, uid);
+  // No allowed cut left: the mission says what happens (flip your constraint, skip, explode…).
+  const cantPlay = isMyTurn && hand ? cantPlayOption(game, uid, myStands) : null;
   const ruled = uid && game.phase === "playing" ? ruleTurnStatus(game, uid) : null;
   const status = (() => {
     if (rulePick) {
@@ -854,7 +864,10 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               room={room}
               uid={player}
               selectable={rulePick ? !rulePick.ownOnly : isMyTurn && !equipMode && canDualCut}
-              slotDisabled={(slot) => !rulePick && (detector !== "none" || useXray) && isXSlot(unwrapPublic(game.stands)[player] ?? [], slot)}
+              slotDisabled={(slot) =>
+                !rulePick &&
+                (((detector !== "none" || useXray) && isXSlot(unwrapPublic(game.stands)[player] ?? [], slot)) || (isMyTurn && ruleCanPointAt(game, player, slot) !== null))
+              }
               selected={rulePick ? rulePick.picks.filter((p) => p.uid === player).map((p) => p.slot) : target?.uid === player ? target.slots : []}
               onSelect={(slot) => (rulePick ? pickForRule(player, slot) : selectTarget(player, slot))}
             >
@@ -981,7 +994,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                   )}
                 </div>
               )}
-              {(soloReady !== undefined || revealable) && (
+              {(soloReady !== undefined || revealable || cantPlay) && (
                 <div className="bb-cut__row bb-cut__row--actions">
                   {soloReady !== undefined && (
                     <button type="button" className="btn btn--sm" disabled={busy} onClick={() => void run(() => soloCut(roomCode, uid, soloReady))}>
@@ -991,6 +1004,11 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                   {revealable && (
                     <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={() => void run(() => revealRedWires(roomCode, uid))}>
                       Reveal your red wires
+                    </button>
+                  )}
+                  {cantPlay && (
+                    <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={() => void run(() => declareCantPlay(roomCode, uid))}>
+                      {cantPlay}
                     </button>
                   )}
                 </div>

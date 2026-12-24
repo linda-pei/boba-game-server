@@ -1,5 +1,6 @@
 import type { BBHandWire } from "../../../types";
 import { createAllWires, publicStandsFor, sortStand, wrapPublic } from "../engine";
+import { drawTokenValues } from "./randomSetupToken";
 import type { MissionRule } from "./types";
 
 /**
@@ -13,16 +14,6 @@ import type { MissionRule } from "./types";
 export interface RedAlertState {
   /** Each player's randomly drawn setup info token value. */
   tokens: Record<string, number>;
-}
-
-/** Info token pool: 2 blue tokens of each value 1–12 (yellow tokens are redrawn, so never drawn). */
-function drawTokenValues(count: number, random: () => number): number[] {
-  const pool = Array.from({ length: 12 }, (_, i) => [i + 1, i + 1]).flat();
-  for (let i = pool.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, count);
 }
 
 export const redAlert: MissionRule<Record<string, never>, RedAlertState> = {
