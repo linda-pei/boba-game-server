@@ -62,10 +62,11 @@ Starting with the captain and going clockwise, each player takes exactly one act
 
 ### Character: Double Detector (once per mission)
 
-During a Dual Cut, name a value and point at **two** wires on the same teammate's stand.
+During a Dual Cut, name a value from 1 to 12 (never yellow, per the FAQ) and point at **two** wires on the same teammate's stand. They don't have to be adjacent.
 - **At least one matches:** the cut succeeds. If both match, the teammate picks which one is cut, without saying why.
 - **Neither matches:** the cut fails. The dial advances, and the teammate places an info token on one of the two wires (their choice).
 - **Exactly one of the two is red:** the bomb does **not** explode. Instead, the teammate places an info token on the wire that isn't red.
+- **Both are red:** the bomb explodes.
 
 ### Equipment
 
@@ -294,7 +295,7 @@ Judgment calls where the rules don't say how something works online:
 - **Stabilizer and a red wire:** the bomb doesn't explode and the turn ends. The red wire isn't revealed.
 - **General Radar results** stay on the board until someone runs the radar again or the mission ends. A player with two stands answers for each stand separately.
 - **Walkie-Talkies:** the swap shows on both stands in the log ("hands wire #3"). Any ≠ / = labels on those two players' stands are removed, since wire positions shift.
-- **Info tokens and swaps:** a token on a wire that's handed away leaves with that wire. The incoming wire arrives with no token, and every other wire keeps its token as the stand re-sorts.
+- **Info tokens and swaps:** a token travels with its wire to the new stand (FAQ), and every other wire keeps its token as the stand re-sorts. Mission 24 discards a swapped wire's token instead.
 - **Rewinder** can move the dial back past its starting space, up to 5 spaces from the skull. It can't be used once the dial is there.
 
 ## Definition of Done (first release: missions 1–8)

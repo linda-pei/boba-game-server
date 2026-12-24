@@ -111,6 +111,9 @@ describe("info tokens and turn ends", () => {
     game = addBesideToken(game, "b", 5);
     expect(tokensLeft(game, 5)).toBe(0);
     expect(tokensLeft(game, "yellow")).toBe(2);
+    // FAQ: a token in front of a cut wire can be taken back.
+    const cutStands = { ...game.stands, a: game.stands.a.map((stand, i) => (i === 0 ? { slots: stand.slots.map((slot, j) => (j === 0 ? { ...slot, cut: true } : slot)) } : stand)) };
+    expect(tokensLeft({ ...game, stands: cutStands }, 5)).toBe(1);
     // Older games stored a single beside token as a number.
     expect(besideTokensOf({ ...game, besideTokens: { c: 3 as unknown as number[] } }, "c")).toEqual([3]);
   });
