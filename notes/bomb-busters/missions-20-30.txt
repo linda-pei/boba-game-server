@@ -1,0 +1,115 @@
+Mission 20: The Big Bad Wolf
+Subtitle: The latest reports reveal that a new serial bomber has appeared with a nefarious nickname, but who's afraid of the Big Bad Wolf? Not you, not you.
+Setup: 2 red, 2 yellow, 1 X token. The last wire is out to each. Stand is not sorted in ascending order but is put on the far right end of the stand, regardless of its value. Put an X token in front to indicate this wire. If equipment number 2 walkie-talkie is drawn, discard it and replace with a new card.
+2 players set up 2 out of 3 reds, 4 yellows.
+Use of equipment:
+- Equipment cards cannot be used on X.
+- X wires ignore all equipment, even personal equipment, super detect, and general radar.
+Mission number 21: Death by Haggis.
+
+Subtitle: The term "flavor bomb" has taken on new meaning. For the first time in recorded history, we have a bomb hidden in a haggis. The dish might be a bit odd, but keep an even keel, and everyone will make it out in one piece.
+
+Setup: 1 out, 2 reds, even and odd tokens. All info tokens are replaced with even and odd tokens. During setup, instead of putting an info token in front of each house stand, put one even or odd token. The information you're sharing is no longer the wire number, but whether the wire is odd or even.
+
+Two players set up 2 red wires. For the whole mission, always use even/odd tokens instead of info tokens. Applies during setup, when equipment fails, and with equipment number 4 posted. 
+Mission number 22: Negative Impressions.
+
+Once you eliminate the impossible, whatever remains, no matter how improbable, must be the truth. Sherlock Holmes.
+
+Setup: 1 red, 4 yellow.
+
+Instead of choosing an info token as usual, each player takes 2 tokens of values they do not have in their hand and puts them next to their tile stand. Taking a yellow token is allowed.
+
+The bomb disposal expert with 2 tile stands chooses and puts 2 tokens, one beside each tile stand. If a bomb disposal expert has fewer than 2 values missing from their hand, they place fewer tokens, either 1 or 0.
+
+As soon as the first 2 yellow tokens are cut, each bomb disposal expert, starting with the captain going clockwise, chooses 1 info token from the board and gives it to the player to their left. Each player puts the token they received in front of their hand correctly, or, if they do not have a wire matching that value, puts the token next to their tile stand. 
+
+Mission number 23: Diffusing in Forwich (381 inhabitants, 64 miles from London).
+
+Subtitle: Not all dangerous missions take place in major cities. This time, you have traveled to the beautiful burg of Forwich, Britain's smallest town. Unfortunately, the airline lost your luggage, but there's no time to waste. Get to work immediately... without your equipment.
+
+Setup: 1 out of 3 red and the number cards. Do not take any equipment cards during setup, but instead create a deck of 7 random equipment cards and place it face down on the board. Select a number card at random and place it face up next to the mission card.
+
+2 players: setup 2 out of 3 reds.
+
+Mission rules: The 4 wires whose value matches the face-up number card must be cut at the same time.
+
+Special action for this mission: Identify all 4 wires matching the number card value without using equipment or the double detect. If the action succeeds, the wires are cut. If the action does not succeed, the bomb explodes.
+
+If this mission's special action has not yet been accomplished successfully, at the end of each round before the captain's turn, discard the top card of the equipment deck. Once the special action has been done, all cards remaining in the equipment deck are placed face up on the board, and all are immediately usable, no matter which wires still need to be cut. 
+
+Mission number 24: Tally Ho.
+Subtitle: We are counting on you to carefully count the wires. Hurry, the final countdown is coming soon.
+- Set up 2 red × 1 × 2 × 3 info tokens.
+- Replace the info tokens with the × 1, × 2, and × 3 tokens, and they are used for the entire mission setup and during the game.
+- These tokens show the indicated value is present once, twice, or three times on that tile stand, including any already cut wires.
+- The × 2 and × 3 can be placed on any wire of that value.
+- These tokens cannot be placed in front of red wires.
+- 2 players set up 3 reds.
+- For the whole mission, always use the × 1, × 2, and × 3 tokens instead of info tokens.
+- Applies during setup when the action fails and with equipment number 4.
+- With equipment number 4, a token can be placed in front of a cut wire.
+
+Mission number 25: The Better to Hear You With
+
+Subtitle: Large ears or not, you know the Big Bad Wolf is always listening, and anything you say aloud may prove fatal during this mission. Shh, you have been warned.
+
+Set up 2 red wires. 2 players set up 3 red wires. Bomb disposal experts cannot speak or say a number out loud. Instead, they may imply it in creative ways, including spelling it, making noises, holding up a number of fingers, etc. If a bomb disposal expert forgets the rule and says a number aloud, the detonator advances 1 space. Watch your tongue. 
+
+Mission number 26: Speaking of the Wolf
+Subtitle: You have captured the attention of the Big Bad Wolf, which means you are in trouble. This latest challenge is unlike any you have faced yet. It will take expert teamwork if you hope to survive this mission.
+- Set up 2 red cards, all the number cards.
+- Place all the number cards face up on the table.
+- If equipment number 10 is drawn, discard it and replace it with a new card.
+- On their turn, a bomb disposal expert must first flip one of the remaining face-up number cards of their choice, then they must do a cut, duo, or solo on wires matching the number.
+- As the mission progresses, each expert will have fewer options as more number cards get flipped face down.
+- If on their turn no number cards are visible, flip all the number cards face up and continue.
+- When all 4 wires of a number have been cut, remove the matching number card from the game.
+- If an active bomb disposal expert has no wires in hand matching the remaining visible numbers, they skip their turn, but the detonator dial does not advance.
+- Otherwise, they must do an action to cut the wires matching a visible number.
+
+Mission number 27: Playing with Wire
+
+This gray putty is a modeling material known as plasticine in certain parts of the world, but this is no word time for word games because whatever these wires are connected to is highly explosive.
+
+Setup: 1 red, 4 yellow. Deal the character cards as usual to determine the captain, then flip all the character cards over. There are no double detectors available this mission. If equipment number 7 is drawn, discard it and replace with a new card.
+
+Two-player setup: During setup, the captain does not put an info token from their tile stand.
+
+Mission rules: As soon as the first 2 yellow wires are cut, randomly take the same number of info tokens as there are bomb disposal experts and put them face up in line. Starting first with the captain, then continuing clockwise, each bomb disposal expert chooses one of these tokens and puts it in front of their hand correctly, or, if they do not have a wire matching that value, sets the token next to the tile stand face up and visible. 
+
+Mission number 28: Captain Careless.
+
+Subtitle: Captain Careless is not the sharpest tool in the shed. They forgot their tools at home and, yes, actually left them sitting by the door at home. If they make even the slightest mistake, it's game over, man.
+
+Set up: 2 red, 4 yellow. After the character cards have been dealt, the captain, who all players must refer to as Captain Careless during this mission, returns their character card to the box, so they don't have the double detector.
+
+2 players: 3 red, 4 yellow.
+
+Mission rules: Captain Careless cannot use any available equipment cards or personal equipment. If they do a dual cut that fails, the bomb immediately explodes. They can't participate in the effects of equipment number 2 and number 8. 
+
+Mission number 29: Guessing Game
+Subtitle: Pay attention. Time for some proper prognostication.
+Setup:
+- 3 reds, the number cards.
+- Shuffle and deal 2 number cards face down to each player.
+- 3 cards to the player on the captain's right.
+- Then put the rest face down on deck on the table.
+- Each player picks up their cards discreetly.
+- 2 players setup.
+- During setup, the captain does not put the info token from their stand.
+Mission rules:
+- At the start of a player's turn, the player to the right of the active bomb disposal expert puts one of their number cards face down on the table.
+- The active bomb disposal expert plays their turn as usual.
+- The face-down number card is revealed.
+- If the active bomb disposal expert had just cut wires matching this value, the detonator dial advances 1 space.
+- The active bomb disposal expert picks up the revealed number card.
+- As soon as 4 wires of the same value have been cut, the matching number card is discarded.
+- As soon as one player only has 1 card left, they draw 1 card at a time from the deck until they draw a card with a number whose wires have not yet been cut.
+- When only 1 value is left to cut, the last number card is immediately discarded.
+
+Mission number 30, Speed Mission.
+
+The subtitle: The Big Bad Wolf is back and as dangerous as ever. Buckle up. He has a fast and furious mission for you.
+
+Set up 1 out of 2 red, 4 yellow number cards, and the special audio file. Shuffle the 12 number cards face down. Create a deck by placing near the board. 
