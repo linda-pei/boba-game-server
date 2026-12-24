@@ -279,6 +279,58 @@ export function infoTokenFor(wire: BBWire): BBInfoToken {
   return wire.color === "yellow" ? { color: "yellow" } : { color: "blue", value: wire.sortKey };
 }
 
+/** What a token shows, for logs: "5", "yellow", "even", "×2". */
+export function describeToken(token: BBInfoToken): string {
+  if (token.parity) return token.parity;
+  if (token.count !== undefined) return `×${token.count}`;
+  return token.color === "yellow" ? "yellow" : String(token.value);
+}
+
+/** The value-showing token for a named value (a blue number or yellow). */
+export function tokenOf(value: BBDeclared): BBInfoToken {
+  return value === "yellow" ? { color: "yellow" } : { color: "blue", value };
+}
+
+/** Tokens face up beside a player's stand (older games stored a single number). */
+export function besideTokensOf(game: BBGame, uid: string): BBDeclared[] {
+  const raw = game.besideTokens?.[uid] as BBDeclared[] | number | undefined;
+  return raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+}
+
+export function addBesideToken(game: BBGame, uid: string, value: BBDeclared): BBGame {
+  return { ...game, besideTokens: { ...(game.besideTokens ?? {}), [uid]: [...besideTokensOf(game, uid), value] } };
+}
+
+/** The box holds 2 value info tokens of each number 1–12 and 2 yellow ones. */
+export const TOKENS_PER_VALUE = 2;
+
+/** How many value tokens of this kind are still in the box (not in front of a wire or beside a stand). */
+export function tokensLeft(game: BBGame, value: BBDeclared): number {
+  const matches = (token: BBInfoToken) => (value === "yellow" ? token.color === "yellow" : token.color === "blue" && token.value === value);
+  const inFront = Object.values(unwrapPublic(game.stands))
+    .flatMap((stands) => stands.flat())
+    .filter((slot) => slot.info && matches(slot.info)).length;
+  const beside = game.playerOrder.flatMap((uid) => besideTokensOf(game, uid)).filter((token) => token === value).length;
+  return Math.max(0, TOKENS_PER_VALUE - inFront - beside);
+}
+
+/** Token values (blue 1–12, yellow) with no wire of that value among these wires. */
+export function missingValues(wires: BBWire[]): BBDeclared[] {
+  const all: BBDeclared[] = [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow"];
+  return all.filter((value) => !wires.some((wire) => wireMatches(wire, value)));
+}
+
+/** Mission 20's X wire: equipment can't point at it or count it. */
+export function isXSlot(stands: BBPublicSlot[][], flatIndex: number): boolean {
+  return flatWires(stands)[flatIndex]?.mark === "x";
+}
+
+/** Whether this player still has a Double Detector to use (not used, not taken away by the mission). */
+export function hasDoubleDetector(game: BBGame, uid: string): boolean {
+  const character = game.characters[uid];
+  return Boolean(character) && !character.used && !character.removed;
+}
+
 // ---- Dial, equipment, validation ----
 
 /** The dial has 5 spaces before the skull: it starts closer with fewer players, and the Rewinder can wind it back up to 5. */

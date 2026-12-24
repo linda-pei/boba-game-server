@@ -713,10 +713,18 @@ export interface BBHandWire extends BBWire {
 /** What a Dual Cut names: a blue value 1–12, or "yellow". Red is never named. */
 export type BBDeclared = number | "yellow";
 
+/**
+ * An info token in front of a wire. Normally it shows the wire's value (`color` + `value`). Some
+ * missions replace it: even/odd (21) or how many of that value are on the stand (24), which say
+ * nothing else about the wire, so those tokens have no `color`.
+ */
 export interface BBInfoToken {
-  color: "blue" | "yellow";
+  color?: "blue" | "yellow";
   /** Blue value shown on the token (undefined for a yellow token). */
   value?: number;
+  parity?: "even" | "odd";
+  /** ×1–×3: how many wires of this value are on the stand, cut ones included. */
+  count?: number;
 }
 
 /** Public view of one slot on someone's stand. */
@@ -725,6 +733,8 @@ export interface BBPublicSlot {
   /** Set once the wire is cut (or revealed). */
   revealed?: { color: BBColor; sortKey: number };
   info?: BBInfoToken;
+  /** Mission 20: the X wire, placed unsorted at the right end; equipment ignores it. */
+  mark?: "x";
 }
 
 export interface BBWireDraw {
@@ -794,7 +804,9 @@ export type BBPendingAction =
     }
   | { kind: "own-cut"; by: string; declared: BBDeclared }
   /** Mission 13: wires picked on other stands; each owner's client checks (and cuts) its own. */
-  | { kind: "red-alert"; by: string; picks: { uid: string; slot: number }[]; confirmed: string[] };
+  | { kind: "red-alert"; by: string; picks: { uid: string; slot: number }[]; confirmed: string[] }
+  /** Mission 23: four wires picked as the face-up number's value; each owner checks (and cuts) its own. */
+  | { kind: "identify"; by: string; value: number; picks: { uid: string; slot: number }[]; confirmed: string[] };
 
 export interface BBGame {
   gameType: "bomb-busters";
@@ -810,15 +822,19 @@ export interface BBGame {
   setupDone: string[];
   /** How many setup info tokens each player has placed so far (some rules allow more than one). */
   setupPlaced?: Record<string, number>;
-  /** Setup info tokens a player couldn't place (no matching wire), shown face up beside their stand. */
-  besideTokens?: Record<string, number>;
+  /**
+   * Info tokens face up beside a player's stand: a value they don't hold (mission 13's forced token
+   * with no match, mission 22's tokens, a drafted token with no match). Older games stored one number.
+   */
+  besideTokens?: Record<string, BBDeclared[]>;
   dial: { wrongGuesses: number; limit: number };
   markers: BBMarker[];
   wireTotals: { blue: Record<string, number>; red: number; yellow: number };
   cutCounts: { blue: Record<string, number>; red: number; yellow: number };
   validated: number[];
   equipment: { id: number; unlocked: boolean; used: boolean }[];
-  characters: Record<string, { used: boolean }>;
+  /** Each player's Double Detector; `removed` when a mission takes it away (27, 28). */
+  characters: Record<string, { used: boolean; removed?: boolean }>;
   pendingAction: BBPendingAction | null;
   labels: BBLabel[];
   /**

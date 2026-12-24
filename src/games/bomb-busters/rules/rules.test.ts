@@ -16,7 +16,7 @@ import {
   ruleEquipmentFaceDown,
   setupInfoPolicy,
   unlockableTotals,
-  wrongGuessExplodes,
+  wrongGuessLoss,
   wrongGuessToken,
 } from "./index";
 import { designateBatCutter, revealBatCard, type BatRadarState } from "./batRadar";
@@ -151,8 +151,8 @@ describe("secret roles (missions 14 & 17)", () => {
     const built = buildMissionWithRules(["a", "b", "c"], getMission(14), seeded(2));
     const rookieUid = (built.game.ruleState.rookie as SecretRoleState).uid;
     const other = built.game.playerOrder.find((p) => p !== rookieUid)!;
-    expect(wrongGuessExplodes(built.game, rookieUid, other)).toBe(true);
-    expect(wrongGuessExplodes(built.game, other, rookieUid)).toBe(false);
+    expect(wrongGuessLoss(built.game, rookieUid, other)).toMatch(/Rookie/);
+    expect(wrongGuessLoss(built.game, other, rookieUid)).toBeNull();
     expect(ruleCanUseEquipment(built.game, rookieUid, 9)).toMatch(/Stabilizer/);
     expect(ruleCanUseEquipment(built.game, rookieUid, 6)).toBeNull();
     expect(ruleCanUseEquipment(built.game, other, 9)).toBeNull();

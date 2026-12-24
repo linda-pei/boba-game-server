@@ -7,10 +7,36 @@ import GameBanner from "../../components/shared/GameBanner";
 import GameEndButtons from "../../components/shared/GameEndButtons";
 import ResignButton from "../../components/shared/ResignButton";
 import TurnStatus from "../../components/shared/TurnStatus";
-import { areAdjacent, canRevealRed, canRewind, describeDeclared, dialSpacesLeft, onOneStand, soloCutIndices, uncutOnStand, unwrapPublic } from "./engine";
+import {
+  areAdjacent,
+  besideTokensOf,
+  canRevealRed,
+  canRewind,
+  describeDeclared,
+  dialSpacesLeft,
+  hasDoubleDetector,
+  isXSlot,
+  missingValues,
+  onOneStand,
+  soloCutIndices,
+  tokensLeft,
+  uncutOnStand,
+  unwrapPublic,
+} from "./engine";
 import { getEquipment } from "./equipment";
 import { MISSIONS, getMission } from "./missions";
-import { deadlyCheck, describeRules, ruleCanCut, ruleCanReveal, ruleCanUseEquipment, ruleEquipmentFaceDown, ruleTurnStatus, setupInfoPolicy } from "./rules";
+import {
+  deadlyCheck,
+  describeRules,
+  ruleCanCut,
+  ruleCanReveal,
+  ruleCanUseEquipment,
+  ruleEquipmentFaceDown,
+  ruleInfoToken,
+  rulePostItOnCut,
+  ruleTurnStatus,
+  setupInfoPolicy,
+} from "./rules";
 import { RULE_ACTIONS, RULE_PANELS, type RulePanelProps } from "./rules/ui";
 import {
   type ResolveResult,
@@ -63,11 +89,55 @@ function WireFace({ color, sortKey }: { color: string; sortKey: number }) {
 }
 
 function InfoToken({ slot }: { slot: BBPublicSlot }) {
-  if (!slot.info) return <span className="bb-info bb-info--empty" />;
+  const token = slot.info;
+  if (!token) return <span className="bb-info bb-info--empty" />;
+  // Even/odd (mission 21) and ×N (mission 24) tokens don't show the wire's color.
+  if (token.parity) {
+    return (
+      <span className="bb-info bb-info--neutral" title={`Info token: ${token.parity}`}>
+        {token.parity === "even" ? "Even" : "Odd"}
+      </span>
+    );
+  }
+  if (token.count !== undefined) {
+    return (
+      <span className="bb-info bb-info--neutral" title={`Info token: ${token.count} of this value on the stand`}>
+        ×{token.count}
+      </span>
+    );
+  }
   return (
-    <span className={`bb-info bb-info--${slot.info.color}`} title="Info token">
-      {slot.info.color === "yellow" ? "Y" : slot.info.value}
+    <span className={`bb-info bb-info--${token.color}`} title="Info token">
+      {token.color === "yellow" ? "Y" : token.value}
     </span>
+  );
+}
+
+/** Mission 20: the X wire sits unsorted at the right end, and equipment ignores it. */
+function XMark({ slot }: { slot: BBPublicSlot | undefined }) {
+  return slot?.mark === "x" ? (
+    <span className="bb-x-mark" title="X wire: not sorted, and equipment ignores it">
+      X
+    </span>
+  ) : null;
+}
+
+/** Tokens face up beside a stand ("No 3s"), and the Double Detector (or its absence). */
+function StandTags({ game, uid, where }: { game: BBGame; uid: string; where: string }) {
+  const character = game.characters[uid];
+  return (
+    <>
+      {besideTokensOf(game, uid).map((value, index) => (
+        <span key={`${String(value)}-${index}`} className="bb-tag" title={`Info token beside ${where}`}>
+          No {value === "yellow" ? "yellow" : `${value}s`}
+        </span>
+      ))}
+      {character?.removed ? (
+        <span className="bb-tag bb-tag--used">No Double Detector</span>
+      ) : (
+        <span className={`bb-tag${character?.used ? " bb-tag--used" : ""}`}>Double Detector</span>
+      )}
+    </>
   );
 }
 
@@ -256,6 +326,7 @@ function TeammateStand({
   room,
   uid,
   selectable,
+  slotDisabled,
   selected,
   onSelect,
   children,
@@ -264,6 +335,8 @@ function TeammateStand({
   room: Room;
   uid: string;
   selectable: boolean;
+  /** Wires that can't be picked right now (e.g. X wires while using a detector). */
+  slotDisabled?: (slot: number) => boolean;
   selected: number[];
   onSelect: (slot: number) => void;
   /** The "is it…" prompt, shown under the stand you're pointing at. */
@@ -277,8 +350,7 @@ function TeammateStand({
       <div className="bb-player__header">
         <strong>{name(room, uid)}</strong>
         {uid === game.captain && <span className="bb-tag">Captain</span>}
-        {game.besideTokens?.[uid] !== undefined && <span className="bb-tag" title="Info token beside the stand">No {game.besideTokens[uid]}s</span>}
-        <span className={`bb-tag${game.characters[uid]?.used ? " bb-tag--used" : ""}`}>Double Detector</span>
+        <StandTags game={game} uid={uid} where="the stand" />
       </div>
       {stands.map((slots, standIndex) => (
         <div key={standIndex} className={`bb-stand${labels.length > 0 ? " bb-stand--labeled" : ""}`}>
@@ -292,13 +364,14 @@ function TeammateStand({
                   <button
                     type="button"
                     className={`bb-wire bb-wire--back${selected.includes(index) ? " bb-wire--selected" : ""}`}
-                    disabled={!selectable || slot.cut}
+                    disabled={!selectable || slot.cut || Boolean(slotDisabled?.(index))}
                     onClick={() => onSelect(index)}
                     aria-label={`${name(room, uid)}'s wire ${index + 1}`}
                   />
                 )}
                 <InfoToken slot={slot} />
                 <LabelMark labels={labels} index={index} />
+                <XMark slot={slot} />
               </div>
             );
           })}
@@ -352,6 +425,7 @@ function MyStand({
                 </button>
                 <InfoToken slot={slot} />
                 <LabelMark labels={labels} index={index} />
+                <XMark slot={slot} />
               </div>
             );
           })}
@@ -377,8 +451,10 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     label: string;
     picks: { uid: string; slot: number }[];
     onDone: (picks: { uid: string; slot: number }[]) => Promise<void>;
+    ownOnly?: boolean;
   } | null>(null);
-  const requestPick: RulePanelProps["requestPick"] = (count, label, onDone) => setRulePick({ count, label, picks: [], onDone });
+  const requestPick: RulePanelProps["requestPick"] = (count, label, onDone, options) =>
+    setRulePick({ count, label, picks: [], onDone, ownOnly: options?.ownOnly });
   const [walkieTo, setWalkieTo] = useState<string | null>(null);
   const [recharge, setRecharge] = useState<string[]>([]);
   // Your own wires picked for a Solo Cut, one click per wire (like pointing at a teammate's).
@@ -472,6 +548,9 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const setupPolicy = setupInfoPolicy(game, uid);
   const setupPlacedCount = (game.setupPlaced ?? {})[uid] ?? 0;
   const mySlotsFlat = mySlots.flat();
+  // Mission 22: values you could still put beside your stand (none of them in your hand, some left in the box).
+  const myMissing = missingValues(myWires);
+  const besideOptions = myMissing.filter((value) => !besideTokensOf(game, uid).includes(value) && tokensLeft(game, value) > 0);
 
   const declarable: BBDeclared[] = [
     ...new Set(myWires.filter((wire) => !wire.cut && wire.color === "blue").map((wire) => wire.sortKey)),
@@ -495,7 +574,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     return indices.length === soloSelected.length && indices.every((index) => soloSelected.includes(index));
   });
   const detectorOptions: BBDetector[] = ["none"];
-  if (!game.characters[uid]?.used) detectorOptions.push("double");
+  if (hasDoubleDetector(game, uid)) detectorOptions.push("double");
   if (ready(3)) detectorOptions.push("triple");
   if (ready(5)) detectorOptions.push("super");
 
@@ -504,7 +583,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     if (!ready(id) || !idle || DUAL_CUT_EQUIPMENT.includes(id)) return false;
     if (id === 6) return canRewind(game.dial);
     if (id === 9 || id === 11) return isMyTurn && !(id === 9 && game.stabilized);
-    if (id === 7) return Object.values(game.characters).some((character) => character.used);
+    if (id === 7) return Object.values(game.characters).some((character) => character.used && !character.removed);
     return true;
   };
   const onUseEquipment = (id: number) => {
@@ -519,7 +598,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const selectTarget = (player: string, slot: number) => {
     const stands = unwrapPublic(game.stands)[player] ?? [];
     if (detector === "super") {
-      setTarget({ uid: player, slots: uncutOnStand(stands, slot) });
+      setTarget({ uid: player, slots: uncutOnStand(stands, slot).filter((index) => !isXSlot(stands, index)) });
       return;
     }
     setTarget((current) => {
@@ -537,18 +616,28 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     void run(() => declareDualCut(roomCode, uid, target.uid, target.slots, useXray ? xray! : value, detector, useXray ? value : undefined));
   };
 
+  // Whether an info token can go in front of this wire (mission 24 has no ×4).
+  const tokenFits = (index: number) => {
+    const offsets = myStands.map((_, i) => myStands.slice(0, i).reduce((sum, stand) => sum + stand.length, 0));
+    const standIndex = offsets.filter((offset) => offset <= index).length - 1;
+    return ruleInfoToken(game, myWires[index], myStands[standIndex] ?? []) !== null;
+  };
+
   // What clicking one of your own wires does right now.
   const myPickable = (wire: BBHandWire, index: number) => {
     if (rulePick) return !wire.cut;
     if (choice) return choice.options.includes(index);
     if (swapReturnOwed) return !wire.cut;
-    if (equipMode === "post-it") return !wire.cut && wire.color === "blue";
-    if (equipMode === "label-neq" || equipMode === "label-eq") return areAdjacent(myStands, index);
+    if (equipMode === "post-it") {
+      return (!wire.cut || rulePostItOnCut(game)) && wire.color === "blue" && !isXSlot(mySlots, index) && !mySlotsFlat[index]?.info && tokenFits(index);
+    }
+    if (equipMode === "label-neq" || equipMode === "label-eq") return areAdjacent(myStands, index) && !isXSlot(mySlots, index) && !isXSlot(mySlots, index + 1);
     if (equipMode === "walkie") return Boolean(walkieTo) && !wire.cut;
     if (isMyTurn && soloValueOf(wire) !== null) return true;
     if (setupOwed && setupPolicy.fake) return !wire.cut && wire.color !== "red" && !mySlotsFlat[index]?.info;
+    if (setupOwed && setupPolicy.beside) return false;
     if (setupOwed && setupPolicy.value !== undefined) return !wire.cut && wire.color === "blue" && wire.sortKey === setupPolicy.value;
-    return setupOwed && !wire.cut && wire.color === "blue";
+    return setupOwed && !wire.cut && wire.color === "blue" && tokenFits(index);
   };
   const pickForRule = (owner: string, slot: number) => {
     if (!rulePick) return;
@@ -597,7 +686,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const status = (() => {
     if (rulePick) {
       const left = rulePick.count - rulePick.picks.length;
-      return { mood: "mine" as const, text: left > 0 ? `Pick ${left} more wire${left === 1 ? "" : "s"} (any stand).` : `${rulePick.label}, or Cancel.` };
+      return { mood: "mine" as const, text: left > 0 ? `Pick ${left} more wire${left === 1 ? "" : "s"} (${rulePick.ownOnly ? "your stand" : "any stand"}).` : `${rulePick.label}, or Cancel.` };
     }
     if (choice) {
       const text = {
@@ -611,7 +700,9 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     switch (game.phase) {
       case "setup-info":
         return setupOwed
-          ? setupPolicy.fake
+          ? setupPolicy.beside
+            ? { mood: "mine" as const, text: `Put up to ${setupPolicy.count} tokens beside your stand, each a value you don't have (${setupPlacedCount}/${setupPolicy.count}).` }
+            : setupPolicy.fake
             ? { mood: "mine" as const, text: `You're Red Herring: place ${setupPolicy.count} fake info tokens (${setupPlacedCount}/${setupPolicy.count}). Pick a wire, then a value that doesn't match it.` }
             : setupPolicy.value !== undefined
             ? { mood: "mine" as const, text: `Your info token is a ${setupPolicy.value}: point it at one of your ${setupPolicy.value}s.` }
@@ -709,7 +800,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
             <span>{equipHint[equipMode]}</span>
             {equipMode === "batteries" && (
               <>
-                {game.playerOrder.filter((player) => game.characters[player]?.used).map((player) => (
+                {game.playerOrder.filter((player) => game.characters[player]?.used && !game.characters[player]?.removed).map((player) => (
                   <label key={player} className="bb-detector">
                     <input
                       type="checkbox"
@@ -757,7 +848,8 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               game={game}
               room={room}
               uid={player}
-              selectable={(isMyTurn && !equipMode && canDualCut) || Boolean(rulePick)}
+              selectable={rulePick ? !rulePick.ownOnly : isMyTurn && !equipMode && canDualCut}
+              slotDisabled={(slot) => !rulePick && (detector !== "none" || useXray) && isXSlot(unwrapPublic(game.stands)[player] ?? [], slot)}
               selected={rulePick ? rulePick.picks.filter((p) => p.uid === player).map((p) => p.slot) : target?.uid === player ? target.slots : []}
               onSelect={(slot) => (rulePick ? pickForRule(player, slot) : selectTarget(player, slot))}
             >
@@ -770,8 +862,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
           <div className="bb-player__header">
             <strong>Your stand</strong>
             {uid === game.captain && <span className="bb-tag">Captain</span>}
-            {game.besideTokens?.[uid] !== undefined && <span className="bb-tag" title="Info token beside your stand">No {game.besideTokens[uid]}s</span>}
-            <span className={`bb-tag${game.characters[uid]?.used ? " bb-tag--used" : ""}`}>Double Detector</span>
+            <StandTags game={game} uid={uid} where="your stand" />
             {soloHint.length > 0 && soloReady === undefined && (
               <span className="bb-solo-hint">✂️ Solo Cut available: select your {soloOptions.map((value) => `"${describeDeclared(value)}"`).join(" or ")} wires</span>
             )}
@@ -810,7 +901,28 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               ))}
             </div>
           )}
-          {setupOwed && !setupPolicy.fake && setupPolicy.value === undefined && myWires.some((wire) => wire.color !== "blue") && (
+          {setupOwed && setupPolicy.beside && (
+            <div className="bb-fake-values" role="group" aria-label="Values you don't have">
+              {[...Array.from({ length: 12 }, (_, i) => i + 1), "yellow" as const].map((value) => (
+                <button
+                  key={String(value)}
+                  type="button"
+                  className={`btn btn--sm${value === "yellow" ? " bb-value--yellow" : ""}`}
+                  disabled={busy || !besideOptions.includes(value)}
+                  title={besideOptions.includes(value) ? undefined : myMissing.includes(value) ? "None left in the box" : "You have this value"}
+                  onClick={() => void run(() => placeSetupInfo(roomCode, uid, null, value))}
+                >
+                  {describeDeclared(value)}
+                </button>
+              ))}
+              {besideOptions.length === 0 && (
+                <button className="btn btn--secondary btn--sm" type="button" disabled={busy} onClick={() => void run(() => placeSetupInfo(roomCode, uid, null))}>
+                  No other values to show: done
+                </button>
+              )}
+            </div>
+          )}
+          {setupOwed && !setupPolicy.fake && !setupPolicy.beside && setupPolicy.value === undefined && myWires.some((wire) => wire.color !== "blue") && (
             <p className="bb-setup-note">
               Info tokens can&apos;t go in front of {[...new Set(myWires.filter((wire) => wire.color !== "blue").map((wire) => wire.color))].join(" or ")} wires.
             </p>
@@ -822,7 +934,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               </button>
             </div>
           )}
-          {setupOwed && !setupPolicy.fake && setupPolicy.value === undefined && !myWires.some((wire) => wire.color === "blue") && (
+          {setupOwed && !setupPolicy.fake && !setupPolicy.beside && setupPolicy.value === undefined && !myWires.some((wire) => wire.color === "blue") && (
             <div className="bb-actions">
               <button className="btn" type="button" disabled={busy} onClick={() => void run(() => placeSetupInfo(roomCode, uid, null))}>
                 No blue wires: skip
@@ -878,21 +990,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                   )}
                 </div>
               )}
-              {rulePick ? (
-                <div className="bb-cut__row bb-cut__row--rule">
-                  <span className="bb-muted">
-                    {rulePick.picks.length} of {rulePick.count} wires picked
-                  </span>
-                  {rulePick.picks.length === rulePick.count && (
-                    <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={confirmRulePick}>
-                      {rulePick.label}
-                    </button>
-                  )}
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setRulePick(null)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
+              {!rulePick && (
                 <div className="bb-cut__row bb-cut__row--rule">
                   {getMission(game.missionId).rules.map(({ id }) => {
                     const Action = RULE_ACTIONS[id];
@@ -900,6 +998,24 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                   })}
                 </div>
               )}
+            </div>
+          )}
+          {/* A rule asked for wires to be picked (e.g. Red Alert, or placing a drafted token): confirm here. */}
+          {rulePick && (
+            <div className="bb-cut">
+              <div className="bb-cut__row bb-cut__row--rule">
+                <span className="bb-muted">
+                  {rulePick.picks.length} of {rulePick.count} wire{rulePick.count === 1 ? "" : "s"} picked
+                </span>
+                {rulePick.picks.length === rulePick.count && (
+                  <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={confirmRulePick}>
+                    {rulePick.label}
+                  </button>
+                )}
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setRulePick(null)}>
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
         </section>

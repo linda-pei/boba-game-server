@@ -1,5 +1,18 @@
 import type { BBDeclared, BBGame, BBInfoToken, BBMission, BBWire } from "../../../types";
-import { applyCutToGame, buildMission, finishTurn, isRed, loseMission, refreshEquipment, type BuiltMission, type DeadlyCheck, type UnlockCheck } from "../engine";
+import {
+  applyCutToGame,
+  buildMission,
+  finishTurn,
+  infoTokenFor,
+  isMissionWon,
+  isRed,
+  loseMission,
+  refreshEquipment,
+  unwrapPublic,
+  type BuiltMission,
+  type DeadlyCheck,
+  type UnlockCheck,
+} from "../engine";
 import { getMission } from "../missions";
 import { audioTimer } from "./audioTimer";
 import { batRadar } from "./batRadar";
@@ -142,9 +155,30 @@ export function setupInfoPolicy(game: BBGame, uid: string, env: RuleEnv = DEFAUL
   return { count: 1, fake: false };
 }
 
-/** Whether a failed Dual Cut explodes the bomb under this mission's rules. */
-export function wrongGuessExplodes(game: BBGame, by: string, target: string, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
-  return rulesOf(game, env).some(({ rule, params }) => rule.onWrongGuess?.({ game, params, state: stateOf(game, rule.id), by, target }) === "explode");
+/** Why a failed Dual Cut explodes the bomb under this mission's rules (e.g. the Rookie's), or null. */
+export function wrongGuessLoss(game: BBGame, by: string, target: string, env: RuleEnv = DEFAULT_RULE_ENV): string | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    const reason = rule.onWrongGuess?.({ game, params, state: stateOf(game, rule.id), by, target });
+    if (reason) return reason;
+  }
+  return null;
+}
+
+/**
+ * The info token placed in front of this wire (setup, a failed Dual Cut, the Post-it): the value
+ * token unless a rule swaps it (even/odd, ×N), or null when no token can go there.
+ */
+export function ruleInfoToken(game: BBGame, wire: BBWire, stand: BBWire[], env: RuleEnv = DEFAULT_RULE_ENV): BBInfoToken | null {
+  for (const { rule, params } of rulesOf(game, env)) {
+    const token = rule.infoToken?.(wire, { game, params, state: stateOf(game, rule.id), stand });
+    if (token !== undefined) return token;
+  }
+  return infoTokenFor(wire);
+}
+
+/** Whether the Post-it may mark a cut wire this mission. */
+export function rulePostItOnCut(game: BBGame, env: RuleEnv = DEFAULT_RULE_ENV): boolean {
+  return rulesOf(game, env).some(({ rule }) => rule.postItOnCutWires);
 }
 
 /** The info token a failed Dual Cut places (a rule may replace the true value, e.g. Red Herring). */
@@ -189,7 +223,15 @@ export function ruleLossReason(game: BBGame, now: number = Date.now(), env: Rule
 export function finishTurnWithRules(game: BBGame, actor: string, now: number = Date.now(), env: RuleEnv = DEFAULT_RULE_ENV): BBGame {
   const lost = game.phase !== "mission-lost" ? ruleLossReason(game, now, env) : null;
   if (lost) return loseMission(game, lost);
-  let next = finishTurn(game, actor);
+  let ended = game;
+  if (!isMissionWon(unwrapPublic(game.stands))) {
+    for (const { rule, params } of rulesOf(ended, env)) {
+      if (!rule.onTurnEnd) continue;
+      const result = rule.onTurnEnd(actor, { game: ended, params, state: stateOf(ended, rule.id) });
+      ended = { ...(result.game ?? ended), ruleState: { ...(result.game ?? ended).ruleState, [rule.id]: result.state } };
+    }
+  }
+  let next = finishTurn(ended, actor);
   if (next.phase !== "playing") return next;
   for (const { rule, params } of rulesOf(next, env)) {
     const result = rule.nextTurn?.(actor, { game: next, params, state: stateOf(next, rule.id) });

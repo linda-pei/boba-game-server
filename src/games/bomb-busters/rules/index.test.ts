@@ -1,8 +1,32 @@
 import { describe, expect, it } from "vitest";
 import type { BBMission, BBWire } from "../../../types";
-import { FALSE_BOTTOM, buildMission, defaultUnlocked, drawExtraEquipment, equipmentPool, refreshEquipment, resolveDualCut } from "../engine";
+import {
+  FALSE_BOTTOM,
+  addBesideToken,
+  besideTokensOf,
+  buildMission,
+  defaultUnlocked,
+  describeToken,
+  drawExtraEquipment,
+  equipmentPool,
+  placeInfoToken,
+  refreshEquipment,
+  resolveDualCut,
+  tokensLeft,
+} from "../engine";
 import { MISSIONS, getMission } from "../missions";
-import { activeRules, buildMissionWithRules, cutWithRules, deadlyCheck, describeRules, ruleCanCut, type RuleEnv } from "./index";
+import {
+  activeRules,
+  buildMissionWithRules,
+  cutWithRules,
+  deadlyCheck,
+  describeRules,
+  finishTurnWithRules,
+  ruleCanCut,
+  ruleInfoToken,
+  rulePostItOnCut,
+  type RuleEnv,
+} from "./index";
 import { createNumberDeck, drawNumbers } from "./numberDeck";
 import type { MissionRule, RuleRegistry } from "./types";
 
@@ -20,9 +44,18 @@ const fake: MissionRule<{ banned: number }, FakeState> = {
   afterCut: (_wire, { state }) => ({ state: { cuts: state.cuts + 1 } }),
   isEquipmentUnlocked: (cardId) => (cardId === 3 ? true : undefined),
 };
-const registry = { fake } as unknown as RuleRegistry;
+// A second fake rule for the token and turn-end hooks.
+const tokens: MissionRule<Record<string, never>, { ended: string[] }> = {
+  id: "tokens",
+  setup: (built) => ({ built, state: { ended: [] } }),
+  infoToken: (wire) => (wire.sortKey === 12 ? null : { parity: wire.sortKey % 2 === 0 ? "even" : "odd" }),
+  postItOnCutWires: true,
+  onTurnEnd: (actor, { state }) => ({ state: { ended: [...state.ended, actor] } }),
+};
+const registry = { fake, tokens } as unknown as RuleRegistry;
 const fakeMission: BBMission = { ...getMission(4), id: 99, rules: [{ id: "fake", params: { banned: 7 } }] };
-const env: RuleEnv = { registry, getMission: (id) => (id === 99 ? fakeMission : getMission(id)) };
+const tokenMission: BBMission = { ...getMission(4), id: 98, rules: [{ id: "tokens" }] };
+const env: RuleEnv = { registry, getMission: (id) => (id === 99 ? fakeMission : id === 98 ? tokenMission : getMission(id)) };
 
 describe("rule framework", () => {
   it("every mission's rules are registered", () => {
@@ -54,6 +87,32 @@ describe("rule framework", () => {
     expect(game.equipment.find((card) => card.id === 3)?.unlocked).toBe(true);
     expect(game.equipment.find((card) => card.id === 5)?.unlocked).toBe(false);
     expect(describeRules(game, env)).toEqual(["No 7s (1 cuts so far)"]);
+  });
+});
+
+describe("info tokens and turn ends", () => {
+  it("lets a rule swap or forbid info tokens, allow the Post-it on cut wires, and act at turn end", () => {
+    const plain = buildMissionWithRules(["a", "b", "c"], getMission(4), seeded(3)).game;
+    expect(ruleInfoToken(plain, blue(5), [])).toEqual({ color: "blue", value: 5 });
+    expect(rulePostItOnCut(plain)).toBe(false);
+
+    const game = { ...buildMissionWithRules(["a", "b", "c"], tokenMission, seeded(3), env).game, phase: "playing" as const };
+    expect(ruleInfoToken(game, blue(4), [], env)).toEqual({ parity: "even" });
+    expect(ruleInfoToken(game, blue(12), [], env)).toBeNull();
+    expect(rulePostItOnCut(game, env)).toBe(true);
+    expect(finishTurnWithRules(game, "a", Date.now(), env).ruleState.tokens).toEqual({ ended: ["a"] });
+  });
+
+  it("describes tokens and counts the ones left in the box", () => {
+    expect([{ color: "blue" as const, value: 5 }, { color: "yellow" as const }, { parity: "odd" as const }, { count: 2 }].map(describeToken)).toEqual(["5", "yellow", "odd", "×2"]);
+    let { game } = buildMission(["a", "b", "c"], getMission(4), seeded(3));
+    expect(tokensLeft(game, 5)).toBe(2);
+    game = placeInfoToken(game, "a", 0, { color: "blue", value: 5 });
+    game = addBesideToken(game, "b", 5);
+    expect(tokensLeft(game, 5)).toBe(0);
+    expect(tokensLeft(game, "yellow")).toBe(2);
+    // Older games stored a single beside token as a number.
+    expect(besideTokensOf({ ...game, besideTokens: { c: 3 as unknown as number[] } }, "c")).toEqual([3]);
   });
 });
 

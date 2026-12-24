@@ -10,8 +10,15 @@ import {
   describeDeclared,
   describeWire,
   advanceDial,
-  infoTokenFor,
+  addBesideToken,
+  besideTokensOf,
+  describeToken,
+  hasDoubleDetector,
+  isXSlot,
+  locateSlot,
   loseMission,
+  missingValues,
+  tokensLeft,
   matchedValue,
   FALSE_BOTTOM,
   drawExtraEquipment,
@@ -46,9 +53,11 @@ import {
   ruleLossReason,
   startPlayWithRules,
   ruleCanUseEquipment,
+  ruleInfoToken,
+  rulePostItOnCut,
   setupInfoPolicy,
   unlockableTotals,
-  wrongGuessExplodes,
+  wrongGuessLoss,
   wrongGuessToken,
 } from "./rules";
 
@@ -119,6 +128,11 @@ async function readGameAndHand(transaction: Transaction, roomCode: string, uid: 
   };
 }
 
+/** The whole stand (cut wires included) that holds this flat slot. */
+function standOf(hand: BBHandWire[][], flatIndex: number): BBHandWire[] {
+  return hand[locateSlot(hand, flatIndex).stand];
+}
+
 function cutInHand(hand: BBHandWire[][], flatIndex: number): BBHandWire[][] {
   let index = 0;
   return hand.map((stand) =>
@@ -134,6 +148,8 @@ function cutInHand(hand: BBHandWire[][], flatIndex: number): BBHandWire[][] {
  * Setup: every player, at the same time, points info tokens at their wires — normally one, on a blue
  * wire, showing its value. A rule may change that (e.g. Red Herring places 2 fake tokens, choosing a
  * value that must not match the wire, never on red). `fakeValue` is the chosen value for fake tokens.
+ * Mission 22 puts tokens beside the stand instead: `flatIndex` null with `fakeValue` the value the
+ * player doesn't hold, or with no value to stop early (no other value is missing).
  */
 export async function placeSetupInfo(roomCode: string, uid: string, flatIndex: number | null, fakeValue?: BBDeclared): Promise<void> {
   await runTransaction(db, async (transaction) => {
@@ -145,11 +161,23 @@ export async function placeSetupInfo(roomCode: string, uid: string, flatIndex: n
     const wires = hand.flat();
 
     let next = game;
-    if (flatIndex === null) {
+    let finishedEarly = false;
+    if (policy.beside) {
+      if (flatIndex !== null) throw new Error("These tokens go beside your stand.");
+      const missing = missingValues(wires).filter((value) => !besideTokensOf(game, uid).includes(value) && tokensLeft(game, value) > 0);
+      if (fakeValue === undefined) {
+        if (missing.length > 0) throw new Error(`You can still place a token: you have no ${missing.map(describeDeclared).join(", ")}.`);
+        finishedEarly = true;
+        next = addLog(next, `${mention(uid)} has no other values to show.`);
+      } else {
+        if (!missing.includes(fakeValue)) throw new Error(`You can't place a ${describeDeclared(fakeValue)} token beside your stand.`);
+        next = addLog(addBesideToken(next, uid, fakeValue), `${mention(uid)} has no ${describeDeclared(fakeValue)}${fakeValue === "yellow" ? " wires" : "s"}.`);
+      }
+    } else if (flatIndex === null) {
       if (policy.value !== undefined) {
         // A forced token with no matching wire goes face up beside the stand (public information).
         if (wires.some((wire) => wire.color === "blue" && wire.sortKey === policy.value)) throw new Error(`Point it at one of your ${policy.value}s.`);
-        next = addLog({ ...next, besideTokens: { ...(next.besideTokens ?? {}), [uid]: policy.value } }, `${mention(uid)} has no ${policy.value}s.`);
+        next = addLog(addBesideToken(next, uid, policy.value), `${mention(uid)} has no ${policy.value}s.`);
       } else {
         // Only allowed when you have no blue wires at all (real tokens).
         if (policy.fake || wires.some((wire) => wire.color === "blue")) throw new Error("Choose one of your wires.");
@@ -170,12 +198,14 @@ export async function placeSetupInfo(roomCode: string, uid: string, flatIndex: n
       } else {
         if (wire.color !== "blue") throw new Error("Setup info tokens go on a blue wire.");
         if (policy.value !== undefined && wire.sortKey !== policy.value) throw new Error(`Your token is a ${policy.value}: point it at a ${policy.value}.`);
-        next = addLog(placeInfoToken(next, uid, flatIndex, infoTokenFor(wire)), `${mention(uid)} marked a ${wire.sortKey}.`);
+        const token = ruleInfoToken(game, wire, standOf(hand, flatIndex));
+        if (!token) throw new Error("No info token can go in front of that wire.");
+        next = addLog(placeInfoToken(next, uid, flatIndex, token), `${mention(uid)} placed an info token (${describeToken(token)}).`);
       }
     }
 
     const placed = { ...(game.setupPlaced ?? {}), [uid]: ((game.setupPlaced ?? {})[uid] ?? 0) + 1 };
-    const finished = flatIndex === null || placed[uid] >= policy.count;
+    const finished = finishedEarly || (flatIndex === null && !policy.beside) || placed[uid] >= policy.count;
     const setupDone = finished ? [...done, uid] : done;
     const allDone = setupDone.length >= game.playerOrder.length;
     const updated = { ...next, setupPlaced: placed, setupDone };
@@ -230,16 +260,20 @@ export async function declareDualCut(
     const targetSlots = targetStands.flat();
     if (slots.some((slot) => !targetSlots[slot])) throw new Error("No such wire.");
     if (detector === "super" && slots.length === 0) throw new Error("Point at a stand.");
-    const pointed = detector === "super" ? uncutOnStand(targetStands, slots[0]) : slots;
+    const pointed = detector === "super" ? uncutOnStand(targetStands, slots[0]).filter((slot) => !isXSlot(targetStands, slot)) : slots;
     if (detector !== "super" && (new Set(pointed).size !== pointed.length || pointed.length !== DETECTOR_SLOTS[detector])) {
       throw new Error(`Point at ${DETECTOR_SLOTS[detector]} wire${DETECTOR_SLOTS[detector] === 1 ? "" : "s"}.`);
     }
     if (!onOneStand(targetStands, pointed)) throw new Error("Point at wires on one stand.");
+    // Mission 20: equipment (detectors, X or Y Ray) ignores X wires; a plain Dual Cut may point at one.
+    if ((detector !== "none" || alsoDeclared !== undefined) && pointed.some((slot) => isXSlot(targetStands, slot))) {
+      throw new Error("Equipment can't point at an X wire.");
+    }
     if (pointed.length === 0 || pointed.some((slot) => !targetSlots[slot] || targetSlots[slot].cut)) throw new Error("That wire is already cut.");
 
     let next = game;
     if (detector === "double") {
-      if (game.characters[uid]?.used) throw new Error("Your Double Detector is used up.");
+      if (!hasDoubleDetector(game, uid)) throw new Error(game.characters[uid]?.removed ? "You have no Double Detector this mission." : "Your Double Detector is used up.");
       next = { ...next, characters: { ...next.characters, [uid]: { used: true } } };
     }
     const detectorCard = DETECTOR_EQUIPMENT[detector];
@@ -323,15 +357,18 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
     const slot = choice !== undefined && options.includes(choice) ? choice : options[0];
     // Say what was guessed, then what the marked wire really was.
     const guessed = `${mention(pending.by)} guessed ${values.map(describeDeclared).join(" or ")}`;
-    if (wrongGuessExplodes(game, pending.by, uid)) {
-      transaction.set(gameRef, addLog(loseMission(game, "The Rookie's cut failed."), `💥 ${guessed} and missed, and a Rookie's mistake is fatal.`));
+    const fatal = wrongGuessLoss(game, pending.by, uid);
+    if (fatal) {
+      transaction.set(gameRef, addLog(loseMission(game, fatal), `💥 ${guessed} and missed. ${fatal}`));
       return { status: "done" };
     }
     const actual = mustConfirm
       ? `none of ${mention(uid)}'s wires matched (one was a ${describeWire(wires[slot])})`
       : `${mention(uid)}'s wire was a ${describeWire(wires[slot])}`;
-    const token = wrongGuessToken(game, wires[slot], pending.declared, uid, infoTokenFor(wires[slot]));
-    const marked = placeInfoToken(game, uid, slot, token);
+    // A rule may swap the token (even/odd, ×N) or allow none (×N can't show 4).
+    const shown = ruleInfoToken(game, wires[slot], standOf(hand, slot));
+    const token = shown && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
+    const marked = token ? placeInfoToken(game, uid, slot, token) : game;
     const wrong = game.stabilized ? marked : advanceDial(marked);
     const text = game.stabilized
       ? `🛡️ ${guessed}, but ${actual}. The Stabilizer kept the dial still.`
@@ -449,7 +486,7 @@ export async function rechargeDetectors(roomCode: string, uid: string, players: 
   await updateGame(roomCode, (game) => {
     assertActive(game);
     if (players.length < 1 || players.length > 2) throw new Error("Choose 1 or 2 players.");
-    if (players.some((player) => !game.characters[player]?.used)) throw new Error("Only used Double Detectors can be recharged.");
+    if (players.some((player) => !game.characters[player]?.used || game.characters[player]?.removed)) throw new Error("Only used Double Detectors can be recharged.");
     const next = spendEquipment(game, 7, uid);
     const characters = { ...next.characters };
     players.forEach((player) => {
@@ -485,9 +522,15 @@ export async function placePostIt(roomCode: string, uid: string, slot: number): 
     const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     assertActive(game);
     const wire = hand.flat()[slot];
-    if (!wire || wire.cut || wire.color !== "blue") throw new Error("The Post-it goes on one of your uncut blue wires.");
-    const next = placeInfoToken(spendEquipment(game, 4, uid), uid, slot, infoTokenFor(wire));
-    transaction.set(gameRef, addLog(next, `📝 ${mention(uid)} marked their wire #${slot + 1} as a ${wire.sortKey}.`));
+    const onCut = rulePostItOnCut(game);
+    if (!wire || (wire.cut && !onCut) || wire.color !== "blue") throw new Error(`The Post-it goes on one of your ${onCut ? "" : "uncut "}blue wires.`);
+    const slots = unwrapPublic(game.stands)[uid];
+    if (isXSlot(slots, slot)) throw new Error("Equipment can't be used on an X wire.");
+    if (slots.flat()[slot]?.info) throw new Error("That wire already has an info token.");
+    const token = ruleInfoToken(game, wire, standOf(hand, slot));
+    if (!token) throw new Error("No info token can go in front of that wire.");
+    const next = placeInfoToken(spendEquipment(game, 4, uid), uid, slot, token);
+    transaction.set(gameRef, addLog(next, `📝 ${mention(uid)} put an info token (${describeToken(token)}) in front of their wire #${slot + 1}.`));
   });
 }
 
@@ -497,6 +540,8 @@ export async function placeLabel(roomCode: string, uid: string, kind: "neq" | "e
     const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     assertActive(game);
     if (!areAdjacent(hand, left)) throw new Error("Pick two adjacent wires on the same stand.");
+    const slots = unwrapPublic(game.stands)[uid];
+    if (isXSlot(slots, left) || isXSlot(slots, left + 1)) throw new Error("Equipment can't be used on an X wire.");
     const [a, b] = [hand.flat()[left], hand.flat()[left + 1]];
     if (sameValue(a, b) !== (kind === "eq")) {
       throw new Error(kind === "eq" ? "Those wires don't have the same value." : "Those wires have the same value.");
@@ -524,7 +569,12 @@ export async function answerRadar(roomCode: string, uid: string): Promise<void> 
   await runTransaction(db, async (transaction) => {
     const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     if (!game.radar || game.radar.answers[uid] !== null) return;
-    const perStand = hand.map((stand) => stand.some((wire) => !wire.cut && wire.color === "blue" && wire.sortKey === game.radar!.value));
+    // Mission 20: the radar doesn't see X wires.
+    const slots = unwrapPublic(game.stands)[uid];
+    const offsets = hand.map((_, index) => hand.slice(0, index).reduce((sum, stand) => sum + stand.length, 0));
+    const perStand = hand.map((stand, standIndex) =>
+      stand.some((wire, position) => !wire.cut && wire.color === "blue" && wire.sortKey === game.radar!.value && !isXSlot(slots, offsets[standIndex] + position)),
+    );
     const radar = {
       ...game.radar,
       answers: { ...game.radar.answers, [uid]: perStand.some(Boolean) },
