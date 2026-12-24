@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { doc, onSnapshot, runTransaction, writeBatch, type Transaction } from "firebase/firestore";
 import { db } from "../../firebase";
-import type { BBDeclared, BBDetector, BBGame, BBHand, BBHandWire, Room } from "../../types";
+import type { BBDeclared, BBDetector, BBGame, BBHand, BBHandWire, BBPendingAction, Room } from "../../types";
 import {
   addLog,
   canDeclare,
@@ -41,6 +41,11 @@ import {
 } from "./engine";
 import { getMission } from "./missions";
 import { designateBatCutter, revealBatCard } from "./rules/batRadar";
+import type { ForwichState } from "./rules/forwich";
+import { playGuessCard } from "./rules/guessingGame";
+import { flipOpenDeck, type OpenDeckState } from "./rules/openDeck";
+import { flipNumberCard, playableNumbers, type PickNumberState } from "./rules/pickNumber";
+import { draftRecipient, placeDraftToken, takeDraftToken, type TokenDraftState } from "./rules/tokenDraft";
 import {
   buildMissionWithRules,
   cutWithRules,
@@ -676,30 +681,54 @@ export async function checkTimeUp(roomCode: string, reason?: string): Promise<vo
   });
 }
 
-// ---- Mission 13: Red Alert ----
+// ---- Group cuts: mission 13's Red Alert, mission 23's "Identify all four" ----
 
 type WirePick = { uid: string; slot: number };
+type GroupCut = { kind: "red-alert" } | { kind: "identify"; value: number };
+
+/** How each group cut checks its picks and what it logs. */
+function groupCutSpec(cut: GroupCut) {
+  const list = (picks: WirePick[]) => picks.map((pick) => `${mention(pick.uid)}'s wire #${pick.slot + 1}`).join(", ");
+  return cut.kind === "red-alert"
+    ? {
+        count: 3,
+        matches: (wire: BBHandWire) => wire.color === "red",
+        lost: "Red Alert hit a wire that wasn't red.",
+        failLog: (owner: string) => `💥 Red Alert hit a wire on ${mention(owner)}'s stand that wasn't red.`,
+        startLog: (uid: string, picks: WirePick[]) => `🚨 ${mention(uid)} called Red Alert on ${list(picks)}.`,
+        doneLog: "🚨 Red Alert: all three reds cut!",
+      }
+    : {
+        count: 4,
+        matches: (wire: BBHandWire) => wire.color === "blue" && wire.sortKey === cut.value,
+        lost: `A wire picked as a ${cut.value} wasn't one.`,
+        failLog: (owner: string) => `💥 A wire picked on ${mention(owner)}'s stand wasn't a ${cut.value}.`,
+        startLog: (uid: string, picks: WirePick[]) => `🔎 ${mention(uid)} points at ${list(picks)} as the four ${cut.value}s.`,
+        doneLog: `🔎 All four ${cut.value}s found and cut!`,
+      };
+}
 
 /**
- * Red Alert (mission 13), step 1: point at three uncut wires anywhere (yours included). Your own
- * picks are checked and cut now; the other stands' owners check theirs (step 2). Any non-red wire
- * explodes the bomb.
+ * A group cut, step 1: point at wires anywhere (yours included). Your own picks are checked and cut
+ * now; the other stands' owners check theirs (step 2). Any wrong pick explodes the bomb.
  */
-export async function declareRedAlert(roomCode: string, uid: string, picks: WirePick[]): Promise<void> {
+async function declareGroupCut(roomCode: string, uid: string, picks: WirePick[], cut: GroupCut | ((game: BBGame) => GroupCut)): Promise<void> {
   await runTransaction(db, async (transaction) => {
     const { gameRef, handRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     if (game.phase !== "playing" || game.turn !== uid || game.pendingAction || game.pendingSwap) throw new Error("It's not your turn.");
+    const kind = typeof cut === "function" ? cut(game) : cut;
+    const spec = groupCutSpec(kind);
     const keys = new Set(picks.map((pick) => `${pick.uid}:${pick.slot}`));
-    if (picks.length !== 3 || keys.size !== 3) throw new Error("Point at exactly three different wires.");
+    if (picks.length !== spec.count || keys.size !== spec.count) throw new Error(`Point at exactly ${spec.count} different wires.`);
     const publicStands = unwrapPublic(game.stands);
     if (picks.some((pick) => !publicStands[pick.uid]?.flat()[pick.slot] || publicStands[pick.uid].flat()[pick.slot].cut)) {
-      throw new Error("Pick three uncut wires.");
+      throw new Error(`Pick ${spec.count} uncut wires.`);
     }
 
     const wires = hand.flat();
     const mine = picks.filter((pick) => pick.uid === uid);
-    if (mine.some((pick) => wires[pick.slot].color !== "red")) {
-      transaction.set(gameRef, addLog(loseMission(game, "Red Alert hit a wire that wasn't red."), `💥 ${mention(uid)}'s Red Alert hit a wire that wasn't red.`));
+    if (mine.some((pick) => !spec.matches(wires[pick.slot]))) {
+      transaction.set(gameRef, addLog(loseMission(game, spec.lost), spec.failLog(uid)));
       return;
     }
     let nextHand = hand;
@@ -711,27 +740,46 @@ export async function declareRedAlert(roomCode: string, uid: string, picks: Wire
     if (mine.length > 0) transaction.update(handRef, { stands: wrapHand(nextHand) });
 
     const others = picks.filter((pick) => pick.uid !== uid);
-    const log = `🚨 ${mention(uid)} called Red Alert on ${picks.map((pick) => `${mention(pick.uid)}'s wire #${pick.slot + 1}`).join(", ")}.`;
+    const log = spec.startLog(uid, picks);
     if (others.length === 0) {
       transaction.set(gameRef, addLog(finishTurnWithRules(next, uid), log));
       return;
     }
-    transaction.set(gameRef, addLog({ ...next, phase: "resolving", pendingAction: { kind: "red-alert", by: uid, picks: others, confirmed: [] } }, log));
+    const pendingAction: BBPendingAction =
+      kind.kind === "red-alert"
+        ? { kind: "red-alert", by: uid, picks: others, confirmed: [] }
+        : { kind: "identify", by: uid, value: kind.value, picks: others, confirmed: [] };
+    transaction.set(gameRef, addLog({ ...next, phase: "resolving", pendingAction }, log));
   });
 }
 
-/** Red Alert, step 2 — each picked stand's owner checks (and cuts) its own picks. */
-export async function resolveRedAlertAsOwner(roomCode: string, uid: string): Promise<void> {
+/** Red Alert (mission 13): point at the three reds anywhere to cut them at once. */
+export async function declareRedAlert(roomCode: string, uid: string, picks: WirePick[]): Promise<void> {
+  await declareGroupCut(roomCode, uid, picks, { kind: "red-alert" });
+}
+
+/** Mission 23: point at the face-up number's four wires anywhere to cut them at once. */
+export async function declareIdentify(roomCode: string, uid: string, picks: WirePick[]): Promise<void> {
+  await declareGroupCut(roomCode, uid, picks, (game) => {
+    const state = game.ruleState.forwich as ForwichState | undefined;
+    if (!state || state.done) throw new Error("There's nothing to identify.");
+    return { kind: "identify", value: state.value };
+  });
+}
+
+/** A group cut, step 2 — each picked stand's owner checks (and cuts) its own picks. */
+export async function resolveGroupCutAsOwner(roomCode: string, uid: string): Promise<void> {
   await runTransaction(db, async (transaction) => {
     const { gameRef, handRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
     const pending = game.pendingAction;
-    if (game.phase !== "resolving" || pending?.kind !== "red-alert" || pending.confirmed.includes(uid)) return;
+    if (game.phase !== "resolving" || (pending?.kind !== "red-alert" && pending?.kind !== "identify") || pending.confirmed.includes(uid)) return;
     const mine = pending.picks.filter((pick) => pick.uid === uid);
     if (mine.length === 0) return;
+    const spec = groupCutSpec(pending.kind === "red-alert" ? { kind: "red-alert" } : { kind: "identify", value: pending.value });
 
     const wires = hand.flat();
-    if (mine.some((pick) => wires[pick.slot].color !== "red")) {
-      transaction.set(gameRef, addLog(loseMission(game, "Red Alert hit a wire that wasn't red."), `💥 Red Alert hit a wire on ${mention(uid)}'s stand that wasn't red.`));
+    if (mine.some((pick) => !spec.matches(wires[pick.slot]))) {
+      transaction.set(gameRef, addLog(loseMission(game, spec.lost), spec.failLog(uid)));
       return;
     }
     let nextHand = hand;
@@ -745,7 +793,7 @@ export async function resolveRedAlertAsOwner(roomCode: string, uid: string): Pro
     const confirmed = [...pending.confirmed, uid];
     const owners = new Set(pending.picks.map((pick) => pick.uid));
     if (confirmed.length >= owners.size) {
-      transaction.set(gameRef, addLog(finishTurnWithRules({ ...next, pendingAction: null }, pending.by), "🚨 Red Alert: all three reds cut!"));
+      transaction.set(gameRef, addLog(finishTurnWithRules({ ...next, pendingAction: null }, pending.by), spec.doneLog));
     } else {
       transaction.set(gameRef, { ...next, pendingAction: { ...pending, confirmed } });
     }
@@ -771,5 +819,97 @@ export async function chooseBatCutter(roomCode: string, uid: string, cutter: str
     if (game.phase !== "playing" || game.pendingAction || game.pendingSwap) throw new Error("It's not your turn.");
     const value = game.radar?.value;
     return addLog(designateBatCutter(game, uid, cutter), `🦇 ${mention(uid)} chose ${cutter === uid ? "themselves" : mention(cutter)} to cut a ${value}.`);
+  });
+}
+
+// ---- Mission 22 & 27: info token draft ----
+
+const draftMode = (game: BBGame) =>
+  getMission(game.missionId).rules.find((rule) => rule.id === "tokenDraft")?.params?.mode === "pick" ? ("pick" as const) : ("give" as const);
+
+/** Take a token: from the box for the player on your left (22), or one of the face-up ones for yourself (27). */
+export async function takeDraftedToken(roomCode: string, uid: string, token: BBDeclared): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    const mode = draftMode(game);
+    const next = takeDraftToken(game, uid, token, mode);
+    const recipient = draftRecipient(game, uid, mode);
+    const text =
+      mode === "give"
+        ? `🎁 ${mention(uid)} gives ${mention(recipient)} a ${describeDeclared(token)} info token.`
+        : `🎯 ${mention(uid)} takes the ${describeDeclared(token)} info token.`;
+    return addLog(next, text);
+  });
+}
+
+/** Place the drafted token in front of a matching wire, or (`flatIndex` null, none match) beside your stand. */
+export async function placeDraftedToken(roomCode: string, uid: string, flatIndex: number | null): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    const token = (game.ruleState.tokenDraft as TokenDraftState | undefined)?.holding?.token;
+    const next = placeDraftToken(game, uid, hand, flatIndex);
+    const what = token === undefined ? "the" : `the ${describeDeclared(token)}`;
+    const text =
+      flatIndex === null
+        ? `${mention(uid)} has no match for ${what} token: it goes beside their stand.`
+        : `${mention(uid)} put ${what} token in front of their wire #${flatIndex + 1}.`;
+    transaction.set(gameRef, addLog(next, text));
+  });
+}
+
+// ---- Mission 25: The Better to Hear You With ----
+
+/** Someone said a number out loud: the detonator advances 1 space. */
+export async function reportSpokenNumber(roomCode: string, uid: string): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    if (game.phase !== "playing" && game.phase !== "resolving") throw new Error("The mission isn't in play.");
+    const next = advanceDial(game);
+    const text =
+      next.phase === "mission-lost"
+        ? `💥 ${mention(uid)}: someone said a number out loud, and the detonator reached the skull.`
+        : `🗣️ ${mention(uid)}: someone said a number out loud. The detonator advances.`;
+    return addLog(next, text);
+  });
+}
+
+// ---- Mission 26: Speaking of the Wolf ----
+
+/** Turn step 1: flip a face-up number card; it's the value you must cut this turn. */
+export async function flipPickedNumber(roomCode: string, uid: string, value: number): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    assertActive(game);
+    transaction.set(gameRef, addLog(flipNumberCard(game, uid, value, hand), `🃏 ${mention(uid)} flipped the ${value}: they must cut ${value}s.`));
+  });
+}
+
+/** No face-up number matches your wires: skip your turn (the dial doesn't move). */
+export async function skipPickTurn(roomCode: string, uid: string): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const { gameRef, game, hand } = await readGameAndHand(transaction, roomCode, uid);
+    assertActive(game);
+    if (game.turn !== uid) throw new Error("It's not your turn.");
+    if ((game.ruleState.pickNumber as PickNumberState | undefined)?.current != null) throw new Error("You already flipped a card: cut it.");
+    if (playableNumbers(game, hand).length > 0) throw new Error("You can cut one of the face-up numbers.");
+    if (canRevealRed(hand, deadlyCheck(game))) throw new Error("You only hold red wires: Reveal them instead.");
+    transaction.set(gameRef, addLog(finishTurnWithRules(game, uid), `⏭️ ${mention(uid)} holds none of the face-up numbers and skips their turn.`));
+  });
+}
+
+// ---- Mission 29: Guessing Game ----
+
+/** Before the active player's turn, the player on their right plays a number card face down. */
+export async function playGuessNumber(roomCode: string, uid: string, value: number): Promise<void> {
+  await updateGame(roomCode, (game) => addLog(playGuessCard(game, uid, value), `🂠 ${mention(uid)} played a number card face down.`));
+}
+
+// ---- Mission 30: Speed Mission ----
+
+/** Anyone flips the next number card when the audio says to. */
+export async function flipNextNumber(roomCode: string, uid: string): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    if (game.phase !== "playing" && game.phase !== "resolving") throw new Error("The mission isn't in play.");
+    const next = flipOpenDeck(game);
+    const flipped = (next.ruleState.openDeck as OpenDeckState).flipped;
+    return addLog(next, `🃏 ${mention(uid)} flipped number card ${flipped[flipped.length - 1]}.`);
   });
 }

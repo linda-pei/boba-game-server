@@ -16,8 +16,19 @@ import {
 import { getMission } from "../missions";
 import { audioTimer } from "./audioTimer";
 import { batRadar } from "./batRadar";
+import { captainNoSetupToken } from "./captainNoSetupToken";
+import { careless } from "./careless";
+import { countTokens } from "./countTokens";
 import { deadlyValue } from "./deadlyValue";
+import { forwich } from "./forwich";
 import { freeTurns } from "./freeTurns";
+import { guessingGame } from "./guessingGame";
+import { negativeTokens } from "./negativeTokens";
+import { noDoubleDetector } from "./noDoubleDetector";
+import { noNumbers } from "./noNumbers";
+import { openDeck } from "./openDeck";
+import { parityTokens } from "./parityTokens";
+import { pickNumber } from "./pickNumber";
 import { redAlert } from "./redAlert";
 import { redHerring } from "./redHerring";
 import { redTape } from "./redTape";
@@ -25,6 +36,8 @@ import { rookie } from "./rookie";
 import { russianToolbox } from "./russianToolbox";
 import { sequence } from "./sequence";
 import { timer } from "./timer";
+import { tokenDraft } from "./tokenDraft";
+import { xWire } from "./xWire";
 import type { MissionRule, RuleParams, RuleRegistry, SetupInfoPolicy } from "./types";
 
 /** Every registered rule module. Each mission lists the ones it uses (see missions.ts). */
@@ -40,6 +53,19 @@ export const RULES: RuleRegistry = {
   audioTimer,
   redAlert,
   batRadar,
+  xWire,
+  parityTokens,
+  negativeTokens,
+  tokenDraft,
+  forwich,
+  countTokens,
+  noNumbers,
+  pickNumber,
+  noDoubleDetector,
+  captainNoSetupToken,
+  careless,
+  guessingGame,
+  openDeck,
 } as unknown as RuleRegistry;
 
 /** Where rules and missions come from; tests pass fakes, the app uses the defaults. */

@@ -52,7 +52,7 @@ import {
   placeSetupInfo,
   rechargeDetectors,
   resolveDualCutAsTarget,
-  resolveRedAlertAsOwner,
+  resolveGroupCutAsOwner,
   returnWalkieTalkies,
   revealRedWires,
   rewindDial,
@@ -156,6 +156,7 @@ function Board({
   game,
   room,
   uid,
+  hand,
   canUse,
   onUse,
   requestPick,
@@ -164,6 +165,7 @@ function Board({
   game: BBGame;
   room: Room;
   uid: string;
+  hand: BBHandWire[][];
   canUse: (id: number) => boolean;
   onUse: (id: number) => void;
   requestPick: RulePanelProps["requestPick"];
@@ -186,7 +188,7 @@ function Board({
       )}
       {getMission(game.missionId).rules.map(({ id }) => {
         const Panel = RULE_PANELS[id];
-        return Panel ? <Panel key={id} roomCode={roomCode} game={game} room={room} uid={uid} requestPick={requestPick} /> : null;
+        return Panel ? <Panel key={id} roomCode={roomCode} game={game} room={room} uid={uid} hand={hand} requestPick={requestPick} /> : null;
       })}
       <div className="bb-dial" aria-label={`Detonator: ${dialSpacesLeft(game.dial)} wrong guesses left`}>
         <span className="bb-label">Detonator</span>
@@ -506,9 +508,9 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     } else if (swap?.by === uid && swap.stage === "await-return") {
       handledPending.current = autoKey;
       finishWalkieTalkies(roomCode, uid).catch(fail("Could not finish the swap."));
-    } else if (pending?.kind === "red-alert" && pending.picks.some((pick) => pick.uid === uid) && !pending.confirmed.includes(uid)) {
+    } else if ((pending?.kind === "red-alert" || pending?.kind === "identify") && pending.picks.some((pick) => pick.uid === uid) && !pending.confirmed.includes(uid)) {
       handledPending.current = autoKey;
-      resolveRedAlertAsOwner(roomCode, uid).catch(fail("Could not check your wires."));
+      resolveGroupCutAsOwner(roomCode, uid).catch(fail("Could not check your wires."));
     } else if (radarOwed) {
       handledPending.current = autoKey;
       answerRadar(roomCode, uid).catch(fail("Could not answer the radar."));
@@ -715,6 +717,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
         return isMyTurn ? { mood: "mine" as const, text: "Your turn" } : { mood: "waiting" as const, text: `Waiting for ${name(room, game.turn)}…` };
       case "resolving":
         if (pending?.kind === "red-alert") return { mood: "judging" as const, text: `🚨 Red Alert! Checking ${pending.picks.map((p) => name(room, p.uid)).join(" and ")}'s wires…` };
+        if (pending?.kind === "identify") return { mood: "judging" as const, text: `🔎 Checking the four ${pending.value}s on ${[...new Set(pending.picks.map((p) => name(room, p.uid)))].join(" and ")}'s stands…` };
         return { mood: "judging" as const, text: pending?.kind === "dual-cut" ? `Checking ${name(room, pending.target)}'s wire…` : `${pending ? name(room, pending.by) : "A player"} is cutting the matching wire…` };
       case "mission-won":
         return { mood: "judging" as const, text: "Bomb defused! Every wire is cut." };
@@ -790,6 +793,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
           game={game}
           room={room}
           uid={uid}
+          hand={myStands}
           canUse={canUseEquipment}
           onUse={onUseEquipment}
           requestPick={requestPick}
@@ -994,7 +998,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                 <div className="bb-cut__row bb-cut__row--rule">
                   {getMission(game.missionId).rules.map(({ id }) => {
                     const Action = RULE_ACTIONS[id];
-                    return Action ? <Action key={id} roomCode={roomCode} game={game} room={room} uid={uid} requestPick={requestPick} /> : null;
+                    return Action ? <Action key={id} roomCode={roomCode} game={game} room={room} uid={uid} hand={myStands} requestPick={requestPick} /> : null;
                   })}
                 </div>
               )}

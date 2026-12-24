@@ -23,10 +23,10 @@ Source notes: [`notes/bomb-busters/missions-20-30.txt`](../../../notes/bomb-bust
 | 24 | Tally Ho | 2 | 0 | 3 red | `countTokens`: every info token shows ×1/×2/×3 (how many of that value are on the stand). |
 | 25 | The Better to Hear You With | 2 | 0 | 3 red | `noNumbers`: table-talk rule only; a "someone said a number" button advances the dial. |
 | 26 | Speaking of the Wolf | 2 | 0 | — | `pickNumber`: all number cards face up; each turn, flip one down and cut that value; skip with no matching wire. #10 excluded. |
-| 27 | Playing with Wire | 1 | 4 | Captain places no setup token | `tokenDraft` after 2 yellow cuts (random tokens, one per player, captain picks first); no Double Detectors. #7 excluded. |
+| 27 | Playing with Wire | 1 | 4 | Captain places no setup token | `tokenDraft` after 2 yellow cuts (random tokens, one per player, captain picks first); `noDoubleDetector`; `captainNoSetupToken`. #7 excluded. |
 | 28 | Captain Careless | 2 | 4 | 3 red, 4 yellow | `careless`: captain has no Double Detector and can't use equipment, and a failed Dual Cut explodes. Teammates' Walkie-Talkies and General Radar still include them. |
-| 29 | Guessing Game | 3 | 0 | Captain places no setup token | `guessingGame`: hidden number-card hands; each turn, the player to the active player's right plays a hidden card; if the active player cut that value, the dial advances. |
-| 30 | Speed Mission | 1 out of 2 | 4 | — | `audioTimer` with mission 30's track (the audio runs the mission) + `numberDeck`: a shared face-down deck anyone can flip when the audio says to. |
+| 29 | Guessing Game | 3 | 0 | Captain places no setup token (`captainNoSetupToken`) | `guessingGame`: hidden number-card hands; each turn, the player to the active player's right plays a hidden card; if the active player cut that value, the dial advances. |
+| 30 | Speed Mission | 1 out of 2 | 4 | — | `audioTimer` with mission 30's track (the audio runs the mission) + `openDeck`: a shared face-down number deck anyone can flip when the audio says to. |
 
 From mission 20 on, missions use all 48 blue wires, one equipment card per player, and the False Bottom in the pool, unless noted.
 
@@ -34,40 +34,47 @@ From mission 20 on, missions use all 48 blue wires, one equipment card per playe
 
 | Existing piece | Reused by |
 | --- | --- |
-| `numberDeck.ts` | 23, 26, 29, 30 |
-| `wrongGuessToken` hook (17's fake tokens) | 21, 24 (generalized; see "Info token variants") |
-| `onWrongGuess` → "explode" (14's Rookie) | 28 |
-| `canUseEquipment` (14, 17) | 28 |
-| `setupInfoPolicy` (13, 17) | 21, 22, 24, 27 (2p), 29 (2p) |
-| `canCut` + a "current number" step (18's `batRadar`) | 23 (blocks the target value), 26 (only the flipped value) |
-| Multi-stand pick + per-owner confirm (13's Red Alert, `requestPick`) | 23's "identify all 4" action |
-| `nextTurn` (10, 18) | 23 (discard at round end), 26 (skip), 29 (hidden card step) |
-| `afterCut` (9, 15, 16) | 22, 27 (trigger the draft at 2 yellows), 23, 26, 29 (retire number cards) |
-| `audioTimer` (19) | 30 (probably) |
+| `numberDeck.ts` | 23, 29, 30 |
+| `wrongGuessToken` hook (17's fake tokens) | 21, 24 (via the new `infoToken` hook) |
+| `onWrongGuess` (14's Rookie) | 28 |
+| `canUseEquipment` (14, 17) | 28, and 22/27 (paused during the draft) |
+| `setupInfoPolicy` (13, 17) | 22 (tokens beside the stand) |
+| `canCut` + a "current number" step (18's `batRadar`) | 23 (blocks the target value), 26 (only the flipped value), 29 (wait for the card) |
+| Multi-stand pick + per-owner confirm (13's Red Alert, `requestPick`) | 23's "Identify all four", via the shared `declareGroupCut` / `resolveGroupCutAsOwner` |
+| `afterCut` (9, 15, 16) | 22, 27 (start the draft at 2 yellows), 23 (unlock the deck), 29 (track cuts, retire cards) |
+| `audioTimer` (19) | 30 |
 | `equipment.exclude` | 20 (#2), 26 (#10), 27 (#7) |
 
-## New framework pieces
+## Framework pieces (as built)
 
 1. **Info token variants (21, 24).**
-   - `BBInfoToken` gains an optional `kind`: `"value"` (default, unchanged), `"parity"` (`parity: "even" | "odd"`) or `"count"` (`count: 1 | 2 | 3`).
-   - Add a `infoTokenFor(wire, ctx)` hook that replaces `engine.infoTokenFor` everywhere a token is made: setup, a failed Dual Cut, and the Post-it (#4). It gets the stand, so `count` can tally that value on that stand.
-   - The stand UI renders each kind: "even"/"odd", "×2".
-   - No Firestore rules change: token shapes aren't validated there.
-2. **Several beside tokens (22, 27).** `besideTokens: Record<uid, number>` becomes `Record<uid, BBDeclared[]>`, so "No 3s · No yellow" can show together. Mission 13's single token moves to a one-element list.
-3. **Token draft (22, 27).** A shared `tokenDraft` helper and pending state, `{ queue: uid[], offer: BBInfoToken[] | null, holding?: { uid, token } }`, triggered from `afterCut` when the yellow cut count reaches 2. Play pauses until the queue is empty. One step per player:
-   - **22:** the giver picks a token from the supply and gives it to the player on their left. The supply is the box's 26 info tokens (2 of each value plus 2 yellow) minus every token already in front of or beside a stand.
-   - **27:** the player picks one of the face-up random tokens for themselves.
-   - **Both:** the holder's own client places the token on a matching uncut wire they choose, or beside the stand if they have none. Stands are owner-only, so only that client can check the match.
-4. **Wire marks + equipment targeting (20).** `BBPublicSlot` gains `mark?: "x"`. Add a `canTargetWire(cardId | "double", uid, slot)` hook. Detectors, X or Y Ray, Labels, Post-it and Walkie-Talkies skip X wires, the Super Detector covers the stand minus X, and the General Radar's answer ignores X wires. A plain Dual Cut (no detector) and a Solo Cut can still include X.
-5. **No Double Detector (27, 28).** `characters[uid]` gains `removed: true`. The detector dropdown and Emergency Batteries skip removed characters.
-6. **Hidden number-card hands (29):** honor system. Cards live in public `ruleState`, and the UI shows each player only their own cards and the played card's back. Nothing changes in `firestore.rules`.
+   - `BBInfoToken` keeps `color` + `value` for value tokens and gains `parity` ("even" / "odd") or `count` (1–3). Those two have no `color`, since they say nothing else about the wire.
+   - The `infoToken(wire, { stand })` hook returns the token for a wire, or null when none can go there (×4). `ruleInfoToken` is used everywhere a token is made: setup, a failed Dual Cut, and the Post-it (#4). `postItOnCutWires` lets the Post-it mark a cut wire (24).
+   - `describeToken` writes tokens in logs without giving away more than the token shows.
+   - Firestore rules don't validate token shapes, so they're unchanged.
+2. **Several beside tokens (22, 27).** `besideTokens` is now `Record<uid, BBDeclared[]>`, read through `besideTokensOf`, which also accepts the single number older games stored. `tokensLeft` counts what's left in the box: 2 of each value and 2 yellow, minus tokens in front of wires or beside stands.
+3. **Token draft (22, 27).** The `tokenDraft` rule (`mode: "give" | "pick"`) keeps `{ status, queue, offer, holding }` in its rule state. It starts from `afterCut` at the second yellow cut. While it runs, `canCut`, `canReveal` and `canUseEquipment` pause play.
+   - **Step 1:** the next player takes a token (`takeDraftedToken`).
+   - **Step 2:** whoever holds it places it on a matching uncut wire or beside their stand (`placeDraftedToken`). That runs on their own client, since only it can read their stand.
+4. **X wires (20).** `BBPublicSlot.mark = "x"`. No new hook: equipment flows check the public slot with `isXSlot`.
+   - **Blocked on X wires:** detectors, the X or Y Ray, Labels, the Post-it, and the radar answer.
+   - **Super Detector:** points at the whole stand except X wires.
+   - **Still allowed:** a plain Dual Cut and a Solo Cut.
+5. **No Double Detector (27, 28).** `characters[uid].removed`. `hasDoubleDetector` gates the Double Detector, and Emergency Batteries skips removed characters.
+6. **Turn-end effects (23, 26, 29).** The `onTurnEnd` hook runs before the turn passes and may change the game:
+   - **23:** discards a deck card at the end of each round.
+   - **26:** clears the flipped card.
+   - **29:** reveals the face-down card and may advance the dial.
+7. **Fatal misses (14, 28).** `onWrongGuess` returns a loss reason; `wrongGuessLoss` replaces `wrongGuessExplodes`.
+8. **Hidden number-card hands (29):** honor system. Cards live in public `ruleState`, and the UI shows each player only their own cards and the played card's back.
+9. **Rule panels** get the viewer's `hand`, and `requestPick` can be limited to your own stand (`ownOnly`). A pending pick is confirmed under your stand even when it isn't your turn.
 
 ## Missions in detail
 
 - **20, `xWire`:** during `setup`, the last-dealt wire on each stand (so a 2-stand player has two X wires) moves to the far right of that stand unsorted, and its public slot gets `mark: "x"`. Online, the "last-dealt" wire is a random one from that stand, of any color. Sorting-based reasoning, such as Solo Cut indices, already uses real positions, so it isn't affected.
-- **21, `parityTokens`:** `infoTokenFor` returns `{ kind: "parity", parity }` for blue wires, and a yellow wire still gets the yellow token. Setup, a failed Dual Cut, and the Post-it all go through it.
+- **21, `parityTokens`:** the `infoToken` hook returns `{ parity }` for blue wires, and a yellow wire still gets the yellow token. Setup, a failed Dual Cut, and the Post-it all go through it.
 - **22, `negativeTokens`:**
-  - `setupInfoPolicy` returns `{ count: 2, beside: true }`. The player picks up to 2 values (1–12 or yellow) that they don't hold.
+  - `setupInfoPolicy` returns `{ count: 2, fake: false, beside: true }`. The player picks up to 2 values (1–12 or yellow) that they don't hold.
   - A player with 2 stands puts 1 beside each stand. A player missing fewer than 2 values places fewer tokens, and a "skip" button covers 0.
   - The action checks the values against the player's own hand, client-side, like today's setup.
   - At 2 yellow cuts, the draft runs (giver → left neighbor).
@@ -75,18 +82,17 @@ From mission 20 on, missions use all 48 blue wires, one equipment card per playe
   - `setup` empties the board equipment, deals a 7-card deck into `ruleState`, and draws the face-up number N.
   - `canCut` blocks N.
   - A new action, "Identify all 4 Ns", reuses Red Alert's pick flow: pick 4 wires on any stands, including your own, and each owner confirms. All 4 are N: they're cut. Otherwise the bomb explodes. No detector or equipment is involved.
-  - Each time the turn comes back to the captain, `nextTurn` discards the top deck card until the action succeeds.
+  - Each time the turn comes back to the captain, `onTurnEnd` discards the top deck card until the action succeeds.
   - On success, the remaining deck cards go onto the board already unlocked, via `isEquipmentUnlocked` → true.
 - **24, `countTokens`:**
-  - `infoTokenFor` counts the wire's value on that stand, cut wires included.
+  - The `infoToken` hook counts the wire's value on that stand, cut wires included.
   - Tokens can't go on red wires. With the Post-it, a token may go in front of a cut wire.
   - There's no ×4. A value with all 4 wires on one stand can't take a token: setup and the Post-it offer only other wires, and a failed Dual Cut on such a wire places no token.
 - **25, `noNumbers`:** the rule is described on the mission card. A panel button, "🗣️ Someone said a number", advances the dial by 1 and logs who pressed it. The button needs a two-step confirm, since it can't be undone.
 - **26, `pickNumber`:**
-  - State: `{ faceUp: number[], removed: number[], current: number | null }`.
-  - At turn start, the active player flips one face-up card. If none are face up, all remaining cards flip face up first. Then `canCut` allows only `current`.
-  - If the player holds none of the face-up values, a "Skip (no matching wire)" button passes the turn with no dial change. Holding only red wires means Reveal, as usual.
-  - `afterCut` removes a card once its 4 wires are cut.
+  - State: `{ faceUp: number[], current: number | null }`. A card whose 4 wires are cut (validated) is out of the game.
+  - At turn start, the active player flips one face-up card they can cut. If none are face up, all remaining cards flip face up first. Then `canCut` allows only `current`, and `onTurnEnd` clears it.
+  - If the player holds none of the face-up values, a "None match: skip my turn" button passes the turn with no dial change. Holding only red wires means Reveal, as usual.
 - **27, `tokenDraft` (random):**
   - At 2 yellow cuts, the game draws as many tokens as there are players, from the 26-token supply minus tokens already on the board.
   - Starting with the captain and going clockwise, each player picks one and places it.
@@ -100,34 +106,32 @@ From mission 20 on, missions use all 48 blue wires, one equipment card per playe
 - **29, `guessingGame`:**
   - **Setup:** deal 2 number cards to each player, 3 to the player on the captain's right, and the rest as a face-down deck.
   - **Each turn:**
-    1. Before the active player acts, the player to their right picks one of their cards to play face down. This is a new pre-turn step, gated like 18's reveal step.
+    1. Before the active player acts, the nearest player to their right holding a card plays one face down. Until then `canCut` and `canReveal` wait.
     2. The active player takes their turn.
     3. The card is revealed. If the active player cut that value this turn, the dial advances 1.
     4. The active player takes the card.
-  - **Card upkeep:** any card whose value is fully cut is discarded from hands and the deck. A player down to 1 card draws until they get a live value. When only 1 value is left to cut, the last card is discarded and the step stops.
-- **30, `audioTimer` + `numberDeck`:**
+  - **Card upkeep:** any card whose value is fully cut is discarded from hands and the deck. A player down to 1 card draws back up to 2 (dead cards are skipped). When only 1 value is left to cut, every card is discarded and the step stops.
+  - A Coffee Mug (#11) skip doesn't end a turn through the rules, so the face-down card carries over to the next player's turn.
+- **30, `audioTimer` + `openDeck`:**
   - The card has no other rules: the audio track gives the instructions and acts as the timer, like 19.
   - The board shows a face-down deck of the 12 number cards and a "Flip the next number card" button that anyone can press. The flipped card is shown to everyone, and the deck reshuffles when it runs out.
 
-## Implementation order
+## Status
 
-1. **Framework:**
-   - info token variants with the `infoTokenFor` hook
-   - beside-token lists
-   - `removed` characters
-   - `canTargetWire`
+All of 20–30 are implemented. Rule modules:
+- 20 `xWire`
+- 21 `parityTokens`
+- 22 `negativeTokens` + `tokenDraft`
+- 23 `forwich`
+- 24 `countTokens`
+- 25 `noNumbers`
+- 26 `pickNumber`
+- 27 `noDoubleDetector` + `tokenDraft` + `captainNoSetupToken`
+- 28 `careless`
+- 29 `guessingGame` + `captainNoSetupToken`
+- 30 `audioTimer` + `openDeck`
 
-   Missions 1–19 stay unchanged, and the existing simulations must still pass.
-2. **Token rules:** 21 (parity) and 24 (count). Both are mostly the new hook.
-3. **Simple rules:** 25 (dial button), 28 (`careless`), 26 (`pickNumber`, close to `batRadar`).
-4. **Draft:** the `tokenDraft` helper, then 22 and 27.
-5. **20 (`xWire`):** setup placement plus the targeting filters across every equipment flow.
-6. **23 (`forwich`):** generalize Red Alert's multi-stand pick into a helper, then the deck and round-end discard.
-7. **29 (`guessingGame`):** the pre-turn hidden card step and the card upkeep.
-8. **30:** mission 30's audio URL plus the shared number-card flip.
-9. **Playthrough:** a rule-aware simulation test per mission where it applies, then a manual playthrough.
-
-Each step is its own PR. None of them should need a `firestore.rules` change. If one does, it stops for review.
+Each has unit tests in `rules/rules.test.ts`, and the rule-aware simulation wins every mission 9–30 at 2–5 players. Manual playthroughs are still to do.
 
 ## Decisions
 
