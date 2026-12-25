@@ -665,6 +665,8 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     if (equipMode === "label-neq" || equipMode === "label-eq") return areAdjacent(myStands, index) && !isXSlot(mySlots, index) && !isXSlot(mySlots, index + 1);
     if (equipMode === "walkie") return Boolean(walkieTo) && !wire.cut;
     if (isMyTurn && soloValueOf(wire) !== null) return true;
+    // Mission 20/35: the X token already sits in front of the X wire.
+    if (setupOwed && isXSlot(mySlots, index)) return false;
     if (setupOwed && setupPolicy.fake) return !wire.cut && wire.color !== "red" && !mySlotsFlat[index]?.info;
     if (setupOwed && setupPolicy.beside) return false;
     if (setupOwed && setupPolicy.value !== undefined) return !wire.cut && wire.color === "blue" && wire.sortKey === setupPolicy.value;
@@ -986,6 +988,9 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               Info tokens can&apos;t go in front of {[...new Set(myWires.filter((wire) => wire.color !== "blue").map((wire) => wire.color))].join(" or ")} wires.
             </p>
           )}
+          {setupOwed && mySlotsFlat.some((slot) => slot?.mark === "x") && (
+            <p className="bb-setup-note">Your X wires already have the X token in front, so info tokens can&apos;t go there.</p>
+          )}
           {setupOwed && setupPolicy.value !== undefined && !myWires.some((wire) => !wire.cut && wire.color === "blue" && wire.sortKey === setupPolicy.value) && (
             <div className="bb-actions">
               <button className="btn" type="button" disabled={busy} onClick={() => void run(() => placeSetupInfo(roomCode, uid, null))}>
@@ -993,7 +998,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               </button>
             </div>
           )}
-          {setupOwed && !setupPolicy.fake && !setupPolicy.beside && setupPolicy.value === undefined && !myWires.some((wire) => wire.color === "blue") && (
+          {setupOwed && !setupPolicy.fake && !setupPolicy.beside && setupPolicy.value === undefined && !myWires.some((wire, index) => wire.color === "blue" && !isXSlot(mySlots, index)) && (
             <div className="bb-actions">
               <button className="btn" type="button" disabled={busy} onClick={() => void run(() => placeSetupInfo(roomCode, uid, null))}>
                 No blue wires: skip

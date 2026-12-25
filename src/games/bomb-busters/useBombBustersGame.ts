@@ -206,7 +206,8 @@ export async function placeSetupInfo(roomCode: string, uid: string, flatIndex: n
         next = addLog(addBesideToken(next, uid, policy.value), `${mention(uid)} has no ${policy.value}s.`);
       } else {
         // Only allowed when you have no blue wires at all (real tokens).
-        if (policy.fake || wires.some((wire) => wire.color === "blue")) throw new Error("Choose one of your wires.");
+        const xSlots = unwrapPublic(game.stands)[uid].flat();
+        if (policy.fake || wires.some((wire, i) => wire.color === "blue" && xSlots[i]?.mark !== "x")) throw new Error("Choose one of your wires.");
         next = addLog(next, `${mention(uid)} has no blue wires to mark.`);
       }
     } else {
@@ -215,6 +216,7 @@ export async function placeSetupInfo(roomCode: string, uid: string, flatIndex: n
       if (!wire) throw new Error("Choose one of your wires.");
       if (slot?.info) throw new Error("That wire already has an info token.");
       if (slot?.mark === "flipped") throw new Error("You can't see your flipped wire.");
+      if (slot?.mark === "x") throw new Error("The X token already sits in front of that wire.");
       if (policy.fake) {
         if (wire.color === "red") throw new Error("Fake info tokens can't go in front of a red wire.");
         if (fakeValue === undefined) throw new Error("Choose the value to show.");
