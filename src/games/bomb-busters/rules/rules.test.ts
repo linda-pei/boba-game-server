@@ -723,7 +723,7 @@ describe("missions 31–42", () => {
     expect(cantPlayOption({ ...alone, turn: "a" }, "a", [[]])).toBeNull();
   });
 
-  it("39: the number's 4 wires go together; a deck card per round; then the deck is dealt out as info", () => {
+  it("39: the number's 4 wires go together; each round the face-up card is replaced from the deck; then the deck is dealt out as info", () => {
     const built = buildMissionWithRules(["a", "b", "c"], getMission(39), seeded(10));
     let game = playing(built.game);
     const state = game.ruleState.nobleWires as NobleWiresState;
@@ -734,9 +734,12 @@ describe("missions 31–42", () => {
     expect(setupInfoPolicy(game, "a").value).toEqual(expect.any(Number));
     game = finishTurnWithRules(finishTurnWithRules(finishTurnWithRules(game, "a"), "b"), "c");
     expect((game.ruleState.nobleWires as NobleWiresState).deck).toHaveLength(7);
+    const replaced = game.ruleState.nobleWires as NobleWiresState;
+    expect(replaced.value).toBe(state.deck[0]);
+    expect(game.log.at(-1)?.text).toMatch(new RegExp(`the ${state.value} number card is discarded. The new number card is ${state.deck[0]}`));
     ["a", "b", "c"].forEach((uid) =>
       built.hands[uid].flat().forEach((wire, index) => {
-        if (wire.color === "blue" && wire.sortKey === state.value) game = cutWithRules(game, uid, index, wire);
+        if (wire.color === "blue" && wire.sortKey === replaced.value) game = cutWithRules(game, uid, index, wire);
       }),
     );
     const done = game.ruleState.nobleWires as NobleWiresState;

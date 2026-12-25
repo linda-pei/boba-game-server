@@ -1,13 +1,14 @@
 import type { BBGame, BBHandWire } from "../../../types";
-import { placeInfoToken, tokenOf, unwrapPublic, wireMatches } from "../engine";
+import { addLog, placeInfoToken, tokenOf, unwrapPublic, wireMatches } from "../engine";
 import { roundEnds } from "./forwich";
 import { createNumberDeck } from "./numberDeck";
 import type { MissionRule } from "./types";
 
 /**
  * Mission 39: no equipment. One number card is face up, and its 4 wires must be cut together with
- * "Identify all four" (pointing anywhere, even if you hold none; a miss explodes). Until then, an
- * 8-card face-down number deck loses its top card at the end of each round. Afterwards, the rest of
+ * "Identify all four" (pointing anywhere, even if you hold none; a miss explodes). Until then, at
+ * the end of each round the face-up card is discarded and the top card of the 8-card deck replaces
+ * it (the user's ruling). Afterwards, the rest of
  * the deck is dealt out (captain first, clockwise) and each player puts an info token in front of a
  * wire matching each card they got; a card they can't match is ignored (FAQ).
  */
@@ -50,7 +51,7 @@ export const nobleWires: MissionRule<Record<string, never>, NobleWiresState> = {
   describe: (_params, state) =>
     state.done
       ? `The four ${state.value}s are cut. Mark your wires for the number cards you were dealt.`
-      : `The face-up number card is ${state.value}: cut all four ${state.value}s at the same time with "Identify all four" (you don't need to hold any). Until then, the top card of the number deck is discarded at the end of each round.`,
+      : `The face-up number card is ${state.value}: cut all four ${state.value}s at the same time with "Identify all four" (you don't need to hold any). Until then, at the end of each round the ${state.value} is discarded and the next card from the number deck replaces it.`,
   setup: (built, { random }) => {
     const numbers = createNumberDeck(random);
     return { built, state: { value: numbers[0], deck: numbers.slice(1, 9), done: false, dealt: {} } };
@@ -66,7 +67,15 @@ export const nobleWires: MissionRule<Record<string, never>, NobleWiresState> = {
     return { state: { ...state, deck: [], done: true, dealt } };
   },
   onTurnEnd: (actor, { game, state }) => {
-    if (state.done || state.deck.length === 0 || !roundEnds(game, actor)) return { state };
-    return { state: { ...state, deck: state.deck.slice(1) } };
+    if (state.done || !roundEnds(game, actor)) return { state };
+    // The face-up card is discarded and the next deck card takes its place. A card whose value
+    // already has a wire cut can't be cut four at once, so it's discarded too.
+    const at = state.deck.findIndex((card) => !(game.cutCounts.blue[card] ?? 0));
+    if (at === -1) return { state };
+    const value = state.deck[at];
+    const deck = state.deck.slice(at + 1);
+    const skipped = at > 0 ? ` (${state.deck.slice(0, at).join(", ")} skipped: already partly cut)` : "";
+    const text = `🗑️ End of the round: the ${state.value} number card is discarded. The new number card is ${value}${skipped}; ${deck.length} left in the deck.`;
+    return { game: addLog(game, text), state: { ...state, value, deck } };
   },
 };
