@@ -53,6 +53,7 @@ import { rewindForTripwire } from "./rules/tripwires";
 import { accuseWeakestLink } from "./rules/weakestLink";
 import { playGuessCard } from "./rules/guessingGame";
 import { flipOpenDeck, type OpenDeckState } from "./rules/openDeck";
+import { isAudioPaused, pauseAudio, resumeAudio, type AudioTimerState } from "./rules/audioTimer";
 import { flipNumberCard, playableNumbers, type PickNumberState } from "./rules/pickNumber";
 import { draftRecipient, placeDraftToken, takeDraftToken, type TokenDraftState } from "./rules/tokenDraft";
 import {
@@ -987,6 +988,19 @@ export async function skipPickTurn(roomCode: string, uid: string): Promise<void>
 /** Before the active player's turn, the player on their right plays a number card face down. */
 export async function playGuessNumber(roomCode: string, uid: string, value: number): Promise<void> {
   await updateGame(roomCode, (game) => addLog(playGuessCard(game, uid, value), `🂠 ${mention(uid)} played a number card face down.`));
+}
+
+// ---- Missions 19, 30, 42: the mission audio ----
+
+/** Anyone pauses or resumes the mission audio for the whole team. */
+export async function setAudioPaused(roomCode: string, uid: string, paused: boolean): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    if (game.phase !== "playing" && game.phase !== "resolving") throw new Error("The mission isn't in play.");
+    const state = game.ruleState.audioTimer as AudioTimerState | undefined;
+    if (!state || isAudioPaused(state) === paused) return game;
+    const next = paused ? pauseAudio(state, Date.now()) : resumeAudio(state, Date.now());
+    return addLog({ ...game, ruleState: { ...game.ruleState, audioTimer: next } }, paused ? `⏸ ${mention(uid)} paused the audio.` : `▶ ${mention(uid)} resumed the audio.`);
+  });
 }
 
 // ---- Mission 30: Speed Mission ----

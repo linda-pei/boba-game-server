@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { audioPosition, isAudioPaused, pauseAudio, resumeAudio } from "./audioTimer";
 import type { BBDeclared, BBGame } from "../../../types";
 import { canRevealRed, drawExtraEquipment, finishTurn, flatWires, placeInfoToken, resolveDualCut, soloCutIndices, tokensLeft, unwrapPublic } from "../engine";
 import { MISSIONS, getMission } from "../missions";
@@ -247,8 +248,22 @@ describe("timer, free turns and audio (missions 10 & 19)", () => {
 
   it("audio timer: records when the track starts", () => {
     const playing = startPlayWithRules(buildMissionWithRules(["a", "b"], getMission(19), seeded(4)).game, 42);
-    expect(playing.ruleState.audioTimer).toEqual({ startedAt: 42 });
+    expect(playing.ruleState.audioTimer).toEqual({ startedAt: 42, pausedAt: null });
     expect(String(getMission(19).rules[0].params?.url)).toMatch(/^https:\/\/cdn\.pegasus\.de\//);
+  });
+
+  it("audio timer: pausing holds everyone's position, resuming picks up there", () => {
+    const started = { startedAt: 1_000, pausedAt: null };
+    expect(audioPosition(started, 11_000)).toBe(10);
+    const paused = pauseAudio(started, 11_000);
+    expect(isAudioPaused(paused)).toBe(true);
+    expect(audioPosition(paused, 99_000)).toBe(10);
+    expect(pauseAudio(paused, 50_000)).toBe(paused);
+    const resumed = resumeAudio(paused, 60_000);
+    expect(resumed).toEqual({ startedAt: 50_000, pausedAt: null });
+    expect(audioPosition(resumed, 65_000)).toBe(15);
+    expect(audioPosition({ startedAt: null }, 5)).toBeNull();
+    expect(() => pauseAudio({ startedAt: null }, 5)).toThrow();
   });
 });
 

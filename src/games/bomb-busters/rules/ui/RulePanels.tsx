@@ -19,6 +19,7 @@ import {
   playGuessNumber,
   reportSpokenNumber,
   revealBatNumber,
+  setAudioPaused,
   skipPickTurn,
   soloCut,
   swapSharedConstraint,
@@ -31,7 +32,7 @@ import { nobleTargets, type NobleWiresState } from "../nobleWires";
 import { sequenceCurrent, type PointedSequenceState } from "../pointedSequence";
 import type { SharedConstraintState } from "../sharedConstraint";
 import type { WeakestLinkState } from "../weakestLink";
-import type { AudioTimerState } from "../audioTimer";
+import { audioPosition, isAudioPaused, type AudioTimerState } from "../audioTimer";
 import type { BatRadarState } from "../batRadar";
 import type { DeadlyValueState } from "../deadlyValue";
 import type { ForwichState } from "../forwich";
@@ -181,18 +182,40 @@ export function FreeTurnsPanel({ game, room, uid, roomCode }: RulePanelProps) {
   );
 }
 
-export function AudioTimerPanel({ game, roomCode }: RulePanelProps) {
+const formatTrackTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+export function AudioTimerPanel({ game, roomCode, uid }: RulePanelProps) {
   const state = game.ruleState.audioTimer as AudioTimerState | undefined;
   const audioRef = useRef<HTMLAudioElement>(null);
+  // Browsers only play sound after a click, so each player joins once; after that the panel
+  // follows the team's shared play/pause state on its own.
+  const [listening, setListening] = useState(false);
+  const [error, setError] = useState("");
   const url = String(getMission(game.missionId).rules.find((rule) => rule.id === "audioTimer")?.params?.url ?? "");
-  if (!state) return null;
   const live = game.phase === "playing" || game.phase === "resolving";
-  const play = () => {
+  const startedAt = state?.startedAt ?? null;
+  const pausedAt = state?.pausedAt ?? null;
+  const paused = state ? isAudioPaused(state) : false;
+
+  useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || state.startedAt === null) return;
-    // Join the track where the team is, so late joiners stay in sync.
-    audio.currentTime = Math.max(0, (Date.now() - state.startedAt) / 1000);
-    void audio.play();
+    if (!audio || !listening || startedAt === null) return;
+    const position = audioPosition({ startedAt, pausedAt }, Date.now()) ?? 0;
+    if (paused || !live) {
+      audio.pause();
+      audio.currentTime = position;
+      return;
+    }
+    // Join the track where the team is, so late joiners and resumes stay in sync.
+    if (Math.abs(audio.currentTime - position) > 0.75) audio.currentTime = position;
+    audio.play().catch(() => setListening(false));
+  }, [listening, startedAt, pausedAt, paused, live]);
+
+  if (!state) return null;
+  const toggle = (pause: boolean) => {
+    setError("");
+    setListening(true);
+    void setAudioPaused(roomCode, uid, pause).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't change the audio."));
   };
   return (
     <div className="bb-rule-panel">
@@ -205,15 +228,30 @@ export function AudioTimerPanel({ game, roomCode }: RulePanelProps) {
           if (live) void checkTimeUp(roomCode, "The audio timer ran out.").catch(() => undefined);
         }}
       />
-      {state.startedAt === null ? (
+      {startedAt === null ? (
         <span className="bb-muted">Starts after setup</span>
       ) : (
         live && (
-          <button className="btn btn--sm" type="button" onClick={play}>
-            ▶ Play / rejoin audio
-          </button>
+          <>
+            {paused && <span className="bb-muted">⏸ Paused at {formatTrackTime((pausedAt ?? 0) / 1000)}</span>}
+            {paused ? (
+              <button className="btn btn--sm" type="button" onClick={() => toggle(false)}>
+                ▶ Resume for everyone
+              </button>
+            ) : (
+              <button className="btn btn--secondary btn--sm" type="button" onClick={() => toggle(true)}>
+                ⏸ Pause for everyone
+              </button>
+            )}
+            {!listening && (
+              <button className="btn btn--secondary btn--sm" type="button" onClick={() => setListening(true)}>
+                🔊 Listen on this device
+              </button>
+            )}
+          </>
         )
       )}
+      {error && <span className="bb-muted">{error}</span>}
     </div>
   );
 }
