@@ -4,6 +4,7 @@ import { canRevealRed, describeDeclared, tokensLeft, wireMatches } from "../../e
 import { getMission } from "../../missions";
 import {
   accuseWeakest,
+  advanceDetonator,
   checkTimeUp,
   chooseBatCutter,
   chooseConstraint,
@@ -533,6 +534,7 @@ export function GuessingGamePanel({ game, room, uid, roomCode }: RulePanelProps)
 /** Mission 30: the number deck the active player flips when the audio says to. */
 export function OpenDeckPanel({ game, uid, roomCode }: RulePanelProps) {
   const [error, setError] = useState<string | null>(null);
+  const [confirmingAdvance, setConfirmingAdvance] = useState(false);
   const state = game.ruleState.openDeck as OpenDeckState | undefined;
   if (!state) return null;
   const live = game.phase === "playing" || game.phase === "resolving";
@@ -547,6 +549,29 @@ export function OpenDeckPanel({ game, uid, roomCode }: RulePanelProps) {
           Flip the next card ({state.deck.length > 0 ? `${state.deck.length} left` : "reshuffles"})
         </button>
       )}
+      {live &&
+        game.turn === uid &&
+        (confirmingAdvance ? (
+          <>
+            <button
+              className="btn btn--danger btn--sm"
+              type="button"
+              onClick={() => {
+                setConfirmingAdvance(false);
+                void advanceDetonator(roomCode, uid).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't advance the detonator."));
+              }}
+            >
+              Yes, advance it
+            </button>
+            <button className="btn btn--ghost btn--sm" type="button" onClick={() => setConfirmingAdvance(false)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button className="btn btn--danger btn--sm" type="button" onClick={() => setConfirmingAdvance(true)}>
+            ⏩ Advance the detonator
+          </button>
+        ))}
       {error && <span className="bb-muted">{error}</span>}
     </div>
   );
