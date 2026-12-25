@@ -577,6 +577,9 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const setupPolicy = setupInfoPolicy(game, uid);
   const setupPlacedCount = (game.setupPlaced ?? {})[uid] ?? 0;
   const mySlotsFlat = mySlots.flat();
+  // Setup note: which of your wires can't take an info token.
+  const blockedColors = [...new Set(myWires.filter((wire) => wire.color !== "blue").map((wire) => wire.color))];
+  const hasXWire = mySlotsFlat.some((slot) => slot?.mark === "x");
   // Mission 22: values you could still put beside your stand (none of them in your hand, some left in the box).
   const myMissing = missingValues(myWires);
   const besideOptions = myMissing.filter((value) => !besideTokensOf(game, uid).includes(value) && tokensLeft(game, value) > 0);
@@ -983,13 +986,10 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
               )}
             </div>
           )}
-          {setupOwed && !setupPolicy.fake && !setupPolicy.beside && setupPolicy.value === undefined && myWires.some((wire) => wire.color !== "blue") && (
+          {setupOwed && !setupPolicy.fake && !setupPolicy.beside && setupPolicy.value === undefined && (blockedColors.length > 0 || hasXWire) && (
             <p className="bb-setup-note">
-              Info tokens can&apos;t go in front of {[...new Set(myWires.filter((wire) => wire.color !== "blue").map((wire) => wire.color))].join(" or ")} wires.
+              Info tokens can&apos;t go in front of {[...(blockedColors.length > 0 ? [`${blockedColors.join(" or ")} wires`] : []), ...(hasXWire ? ["your X wires (the X token is already there)"] : [])].join(", or ")}.
             </p>
-          )}
-          {setupOwed && mySlotsFlat.some((slot) => slot?.mark === "x") && (
-            <p className="bb-setup-note">Your X wires already have the X token in front, so info tokens can&apos;t go there.</p>
           )}
           {setupOwed && setupPolicy.value !== undefined && !myWires.some((wire) => !wire.cut && wire.color === "blue" && wire.sortKey === setupPolicy.value) && (
             <div className="bb-actions">
