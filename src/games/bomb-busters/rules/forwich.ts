@@ -30,8 +30,8 @@ export const forwich: MissionRule<Params, ForwichState> = {
   id: "forwich",
   describe: (_params, state) =>
     state.done
-      ? `The four ${state.value}s are cut: the equipment is on the board.`
-      : `Cut the four ${state.value}s together with "Identify all four". Until then, an equipment card is discarded at the end of each round.`,
+      ? `The four ${state.value}s are cut: the remaining equipment is face up and usable.`
+      : `The 4 wires matching the number card (${state.value}) must be cut at the same time. Special action ("Identify all four"): point at the four ${state.value}s, without equipment or the Double Detector. If you're right they're cut; if not, the bomb explodes. Until then, at the end of each round, before the captain's turn, the top card of the equipment deck is discarded. Once it's done, every card left in the equipment deck is placed face up and usable right away.`,
   setup: (built, { mission, params, random }) => {
     const pool = equipmentPool(mission);
     for (let i = pool.length - 1; i > 0; i -= 1) {

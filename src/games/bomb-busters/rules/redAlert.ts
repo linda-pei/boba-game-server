@@ -18,7 +18,8 @@ export interface RedAlertState {
 
 export const redAlert: MissionRule<Record<string, never>, RedAlertState> = {
   id: "redAlert",
-  describe: () => "Three red wires. Red Alert: on your turn, point at all three anywhere to cut them at once. Any mistake explodes the bomb.",
+  describe: (_params, _state, game) =>
+    `Special action, Red Alert: on your turn, point at the three red wires among all the uncut wires to cut them at the same time. If any of them isn't red, the bomb explodes.${game.playerOrder.length >= 4 ? " With 4–5 players, you can do it even with no red wire in your hand." : ""} A player with only red wires left must use Red Alert (there's no Reveal Your Red Wires).`,
   setup: (built, { random }) => {
     const order = built.game.playerOrder;
     const reds = createAllWires().filter((wire) => wire.color === "red");

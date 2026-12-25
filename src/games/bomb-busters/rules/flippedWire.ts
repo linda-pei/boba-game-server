@@ -20,7 +20,7 @@ export function flippedIndex(game: BBGame, uid: string): number {
 export const flippedWire: MissionRule<Record<string, never>, Record<string, never>> = {
   id: "flippedWire",
   describe: () =>
-    "The captain's flipped wire faces the team. Only the captain can cut it (no equipment), and a miss explodes the bomb. Don't tell them what it is!",
+    "The captain's flipped wire faces the team, so the captain can't see it. Only the captain can cut it, with a regular cut and no equipment or Double Detector; if that cut fails, the bomb explodes. If your only possible cut would be the captain's flipped wire, skip your turn and the detonator advances 1 space. If the flipped wire is red, the captain reveals it once all their other wires are red (FAQ).",
   setup: (built, { random }) => {
     const { captain } = built.game;
     const stands = built.hands[captain];

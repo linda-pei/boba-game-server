@@ -36,10 +36,10 @@ export const sharedConstraint: MissionRule<Params, SharedConstraintState> = {
   id: "sharedConstraint",
   describe: ({ mode }, state) =>
     state.current === null
-      ? "No constraint cards left: play freely."
+      ? "The constraint deck is empty: no more constraints this mission."
       : mode === "captain"
-        ? "Everyone follows the face-up constraint. Before each turn, the captain may swap it for the next card."
-        : "Everyone follows the face-up constraint. It changes each time a value's 4 wires are cut.",
+        ? "Everyone must follow the face-up constraint. At the start of each turn, the captain may (after consulting the team) replace it with the top card of the deck. If the active player can't play because of it, they say so and skip their turn; the detonator doesn't advance. The constraint doesn't apply to Reveal Your Red Wires."
+        : "Everyone must follow the face-up constraint on their turn. Each time all 4 wires of a value are cut, it's replaced with the top card of the deck. If the active player can't play because of it, they say so and skip their turn; the detonator doesn't advance, but if nobody can play for a whole round, it advances 1 space and the constraint is replaced. Once the deck is empty, there are no more constraints. The constraint doesn't apply to Reveal Your Red Wires.",
   setup: (built, { random }) => {
     const deck = [...ALL_CONSTRAINTS];
     for (let i = deck.length - 1; i > 0; i -= 1) {

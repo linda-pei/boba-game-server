@@ -7,7 +7,8 @@ import type { MissionRule } from "./types";
  */
 export const careless: MissionRule<Record<string, never>, Record<string, never>> = {
   id: "careless",
-  describe: () => "Captain Careless has no Double Detector and can't use equipment, and their failed Dual Cut explodes the bomb.",
+  describe: () =>
+    "The captain is Captain Careless: they have no character card, so no Double Detector, and can't use any equipment cards. If they fail a Dual Cut, the bomb explodes immediately. They still answer the General Radar and can be swapped with by Walkie-Talkies.",
   setup: (built) => {
     const { game } = built;
     const characters = { ...game.characters, [game.captain]: { used: false, removed: true } };

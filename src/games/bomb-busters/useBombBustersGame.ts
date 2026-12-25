@@ -424,12 +424,16 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       transaction.set(gameRef, addLog(revealOnLoss(transaction, handRef, hand, loseMission(game, fatal), uid, pending.slots), `💥 ${guessed} and missed. ${fatal}`));
       return { status: "done" };
     }
-    const actual = mustConfirm
-      ? `none of ${mention(uid)}'s wires matched (one was a ${describeWire(wires[slot])})`
-      : `${mention(uid)}'s wire was a ${describeWire(wires[slot])}`;
+    // Constraint H: a failed cut places no token and doesn't reveal the value.
+    const showValue = ruleFailPlacesToken(game, pending.by);
+    const actual = !showValue
+      ? `${mention(uid)}'s ${mustConfirm ? "wires didn't" : "wire didn't"} match`
+      : mustConfirm
+        ? `none of ${mention(uid)}'s wires matched (one was a ${describeWire(wires[slot])})`
+        : `${mention(uid)}'s wire was a ${describeWire(wires[slot])}`;
     // A rule may swap the token (even/odd, ×N) or allow none (×N can't show 4).
     const shown = ruleInfoToken(game, wires[slot], standOf(hand, slot));
-    const token = shown && ruleFailPlacesToken(game, pending.by) && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
+    const token = shown && showValue && wrongGuessToken(game, wires[slot], pending.declared, uid, shown);
     const marked = token ? placeInfoToken(game, uid, slot, token) : game;
     // Constraint L: a miss moves the dial 2 spaces.
     let wrong = marked;

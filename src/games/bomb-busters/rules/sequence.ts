@@ -29,8 +29,11 @@ export function stuckExplodes<P extends RuleParams, S>(): NonNullable<MissionRul
 
 export const sequence: MissionRule<Params, SequenceState> = {
   id: "sequence",
-  describe: ({ threshold }, state) =>
-    `Cut in order: ${state.cards.join(" → ")}. ${threshold === 4 ? "All 4" : threshold} of each before the next.`,
+  describe: ({ threshold }, state) => {
+    const need = threshold === 4 ? "all four" : "at least two";
+    const order = state.cards.slice(1).map((card, i) => `no ${card} until ${need} ${state.cards[i]}s are cut`);
+    return `Some wires must be cut in order: ${state.cards.join(" → ")}. No ${order.join(", and ").slice(3)}. All other values can be cut in any order. If you can't cut anything on your turn, the bomb explodes (FAQ).`;
+  },
   setup: (built, { params, random }) => ({ built, state: { cards: drawNumbers(createNumberDeck(random), params.cards).drawn, index: 0 } }),
   canCut: (declared, { state }) => {
     if (declared === "yellow") return null;

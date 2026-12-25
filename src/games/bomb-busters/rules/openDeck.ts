@@ -21,6 +21,6 @@ export function flipOpenDeck(game: BBGame, random: () => number = Math.random): 
 
 export const openDeck: MissionRule<Record<string, never>, OpenDeckState> = {
   id: "openDeck",
-  describe: () => "Follow the audio: flip the next number card when it tells you to.",
+  describe: () => "The audio runs this mission: when it says so, the active player flips the next number card or advances the detonator.",
   setup: (built, { random }) => ({ built, state: { deck: createNumberDeck(random), flipped: [] } }),
 };

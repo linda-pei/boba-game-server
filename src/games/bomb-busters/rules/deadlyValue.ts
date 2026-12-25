@@ -14,7 +14,8 @@ export interface DeadlyValueState {
 
 export const deadlyValue: MissionRule<Record<string, never>, DeadlyValueState> = {
   id: "deadlyValue",
-  describe: (_params, state) => `Blue ${state.value}s act like red wires: never cut them. Reveal them when they're all you have left.`,
+  describe: (_params, state) =>
+    `The four wires matching the number card (${state.value}) are treated like red wires: cutting one explodes the bomb. You can only reveal them on your turn when they're the only wires left in your hand, like Reveal Your Red Wires.`,
   setup: (built, { mission, random }) => {
     const { game } = built;
     const value = drawNumbers(createNumberDeck(random), 1).drawn[0];

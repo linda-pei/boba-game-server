@@ -38,7 +38,7 @@ export const CONSTRAINTS: Record<ConstraintId, ConstraintCard> = {
   G: { id: "G", text: "You can't use equipment or your Double Detector.", noEquipment: true },
   H: {
     id: "H",
-    text: "You can't cut a wire with an info token. A failed cut places no token. No Post-it.",
+    text: "If a cut fails, no info token is placed and the value isn't revealed. You can't cut a wire that has an info token. The Post-it (4) can't be used.",
     pointable: (stand, position) => !stand[position]?.info,
     blockedEquipment: [4],
     noFailToken: true,

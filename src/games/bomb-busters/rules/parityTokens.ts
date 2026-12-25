@@ -6,6 +6,7 @@ import type { MissionRule } from "./types";
  */
 export const parityTokens: MissionRule<Record<string, never>, undefined> = {
   id: "parityTokens",
-  describe: () => "Info tokens show only even or odd, never the number (setup, failed cuts and the Post-it).",
+  describe: () =>
+    "Even/odd tokens replace the info tokens for the whole mission: during setup, when a cut fails, and with the Post-it (4). They show whether the wire is even or odd, not its number.",
   infoToken: (wire) => (wire.color === "blue" ? { parity: wire.sortKey % 2 === 0 ? "even" : "odd" } : undefined),
 };
