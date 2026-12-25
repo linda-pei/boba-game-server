@@ -483,6 +483,11 @@ function updateSlot(game: BBGame, uid: string, flatIndex: number, update: (slot:
   return { ...game, stands: wrapPublic(stands) };
 }
 
+/** The wire that blew the bomb: turned face up for everyone (the mission is over, so nothing is counted). */
+export function revealExplodedWire(game: BBGame, uid: string, flatIndex: number, wire: BBWire): BBGame {
+  return updateSlot(game, uid, flatIndex, (slot) => ({ ...slot, cut: true, revealed: { color: wire.color, sortKey: wire.sortKey } }));
+}
+
 /** Turn a wire face up in place, count it, and refresh validation and equipment. */
 export function applyCutToGame(game: BBGame, uid: string, flatIndex: number, wire: BBWire, isUnlocked?: UnlockCheck): BBGame {
   const next = updateSlot(game, uid, flatIndex, (slot) => ({

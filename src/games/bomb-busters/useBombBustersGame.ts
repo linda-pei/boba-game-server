@@ -31,6 +31,7 @@ import {
   wrapPublic,
   wireMatches,
   placeInfoToken,
+  revealExplodedWire,
   resolveDualCut,
   rewind,
   soloCutIndices,
@@ -374,7 +375,12 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       if (game.stabilized) {
         transaction.set(gameRef, addLog(finishTurnWithRules(game, pending.by), `🛡️ The Stabilizer held: ${mention(pending.by)} hit a red wire, but the bomb didn't explode.`));
       } else {
-        transaction.set(gameRef, addLog(loseMission(game, "A red wire was cut."), `💥 ${mention(pending.by)} cut a red wire.`));
+        // Show the team which wire it was.
+        const deadly = deadlyCheck(game);
+        const blown = pending.slots.filter((slot) => deadly(wires[slot]));
+        const shown = blown.reduce((next, slot) => revealExplodedWire(next, uid, slot, wires[slot]), game);
+        transaction.update(handRef, { stands: wrapHand(blown.reduce((next, slot) => cutInHand(next, slot), hand)) });
+        transaction.set(gameRef, addLog(loseMission(shown, "A red wire was cut."), `💥 ${mention(pending.by)} cut a red wire.`));
       }
       return { status: "done" };
     }
