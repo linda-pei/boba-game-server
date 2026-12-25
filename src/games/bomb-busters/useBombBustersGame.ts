@@ -1021,6 +1021,20 @@ export async function flipNextNumber(roomCode: string, uid: string): Promise<voi
   });
 }
 
+/** The active player advances the detonator when the audio says to. */
+export async function advanceDetonator(roomCode: string, uid: string): Promise<void> {
+  await updateGame(roomCode, (game) => {
+    if (game.phase !== "playing" && game.phase !== "resolving") throw new Error("The mission isn't in play.");
+    if (game.turn !== uid) throw new Error("Only the active player advances the detonator.");
+    const next = advanceDial(game);
+    const text =
+      next.phase === "mission-lost"
+        ? `💥 ${mention(uid)} advanced the detonator, and it reached the skull.`
+        : `⏩ ${mention(uid)} advanced the detonator.`;
+    return addLog(next, text);
+  });
+}
+
 // ---- Can't play (constraints, missions 9/16/36's stuck sequence, 38) ----
 
 /** The active player can't make any allowed cut: the mission's rule decides what happens (flip, skip, explode…). */

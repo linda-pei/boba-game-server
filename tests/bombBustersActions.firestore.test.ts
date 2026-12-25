@@ -467,6 +467,9 @@ describe("Mission special actions", () => {
     const other = flipper === "a" ? "b" : "a";
     await expect(as(other, () => actions.flipNextNumber(roomCode, other))).rejects.toThrow("Only the active player");
     await as(flipper, () => actions.flipNextNumber(roomCode, flipper));
+    await expect(as(other, () => actions.advanceDetonator(roomCode, other))).rejects.toThrow("Only the active player");
+    await as(flipper, () => actions.advanceDetonator(roomCode, flipper));
+    expect((await readGame()).dial.wrongGuesses).toBe(1);
     expect(((await readGame()).ruleState.openDeck as { flipped: number[] }).flipped).toHaveLength(1);
   });
 });
