@@ -1010,10 +1010,11 @@ export async function controlAudio(roomCode: string, uid: string, control: Audio
 
 // ---- Mission 30: Speed Mission ----
 
-/** Anyone flips the next number card when the audio says to. */
+/** The active player flips the next number card when the audio says to. */
 export async function flipNextNumber(roomCode: string, uid: string): Promise<void> {
   await updateGame(roomCode, (game) => {
     if (game.phase !== "playing" && game.phase !== "resolving") throw new Error("The mission isn't in play.");
+    if (game.turn !== uid) throw new Error("Only the active player flips the next card.");
     const next = flipOpenDeck(game);
     const flipped = (next.ruleState.openDeck as OpenDeckState).flipped;
     return addLog(next, `🃏 ${mention(uid)} flipped number card ${flipped[flipped.length - 1]}.`);

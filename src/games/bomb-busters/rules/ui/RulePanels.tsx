@@ -530,7 +530,7 @@ export function GuessingGamePanel({ game, room, uid, roomCode }: RulePanelProps)
   );
 }
 
-/** Mission 30: the number deck anyone flips when the audio says to. */
+/** Mission 30: the number deck the active player flips when the audio says to. */
 export function OpenDeckPanel({ game, uid, roomCode }: RulePanelProps) {
   const [error, setError] = useState<string | null>(null);
   const state = game.ruleState.openDeck as OpenDeckState | undefined;
@@ -542,7 +542,7 @@ export function OpenDeckPanel({ game, uid, roomCode }: RulePanelProps) {
       <span className="bb-label">🃏 Number card</span>
       {latest === undefined ? <span className="bb-muted">None flipped yet</span> : <NumberCard value={latest} state="current" />}
       {state.flipped.length > 1 && <span className="bb-muted">Before: {state.flipped.slice(0, -1).reverse().slice(0, 6).join(", ")}</span>}
-      {live && (
+      {live && game.turn === uid && (
         <button className="btn btn--secondary btn--sm" type="button" onClick={() => void flipNextNumber(roomCode, uid).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't flip."))}>
           Flip the next card ({state.deck.length > 0 ? `${state.deck.length} left` : "reshuffles"})
         </button>

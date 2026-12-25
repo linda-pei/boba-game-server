@@ -4,7 +4,7 @@ import type { MissionRule } from "./types";
 
 /**
  * Mission 30: the mission audio runs the mission. The 12 number cards sit face down in a deck, and
- * anyone flips the next one when the audio says to; an empty deck is reshuffled.
+ * the active player flips the next one when the audio says to; an empty deck is reshuffled.
  */
 export interface OpenDeckState {
   deck: number[];

@@ -463,7 +463,10 @@ describe("Mission special actions", () => {
 
     await testEnv.clearFirestore();
     await seat(build(30, ["a", "b"], 26));
-    await as("b", () => actions.flipNextNumber(roomCode, "b"));
+    const flipper = (await readGame()).turn;
+    const other = flipper === "a" ? "b" : "a";
+    await expect(as(other, () => actions.flipNextNumber(roomCode, other))).rejects.toThrow("Only the active player");
+    await as(flipper, () => actions.flipNextNumber(roomCode, flipper));
     expect(((await readGame()).ruleState.openDeck as { flipped: number[] }).flipped).toHaveLength(1);
   });
 });
