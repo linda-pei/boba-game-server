@@ -91,8 +91,8 @@ export const guessingGame: MissionRule<Record<string, never>, GuessingGameState>
   id: "guessingGame",
   describe: (_params, state) =>
     state.over
-      ? "Only one value is left: no more number cards."
-      : "Before each turn, the player on the right plays a number card face down. Cut that value this turn and the detonator advances.",
+      ? "Only one value is left to cut: the last number card is discarded."
+      : "At the start of each turn, the player to the right of the active player puts one of their number cards face down. The active player plays as usual, then the card is revealed: if they just cut wires of that value, the detonator advances 1 space. The active player then takes the card. A number card is discarded once its 4 wires are cut, and a player down to 1 card draws until they get a value that isn't all cut.",
   setup: (built, { random }) => {
     const order = built.game.playerOrder;
     let deck = createNumberDeck(random);

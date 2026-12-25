@@ -15,7 +15,8 @@ const pairCut = (cuts: { blue: Record<string, number> }, value: number) => (cuts
 
 export const redTape: MissionRule<Record<string, never>, RedTapeState> = {
   id: "redTape",
-  describe: () => "Each equipment card also needs its number card's pair cut before it unlocks.",
+  describe: () =>
+    "Each equipment card has a number card on it. To use the equipment, cut a pair of wires matching the number card as well as a pair matching the equipment card. The number card is discarded once its pair is cut.",
   setup: (built, { random }) => {
     const deck = createNumberDeck(random);
     const covers = Object.fromEntries(built.game.equipment.map((card, index) => [card.id, deck[index]]));

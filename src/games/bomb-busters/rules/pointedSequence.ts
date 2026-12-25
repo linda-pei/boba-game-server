@@ -36,9 +36,9 @@ export const pointedSequence: MissionRule<Record<string, never>, PointedSequence
   id: "pointedSequence",
   describe: (_params, state) => {
     const current = sequenceCurrent(state);
-    return current === null
-      ? "Values on the number cards must be cut in the arrow's order; other values any time."
-      : `Values on the number cards go in the arrow's order: next is ${current}. Other values any time.`;
+    const rule =
+      "Wires matching the face-up number cards must be cut in the order the arrow shows. Each time 2 wires of the number next to the arrow are cut, that card is removed, and the player who cut them puts the arrow at either end of the line. Other values can be cut at any time. If you can't cut anything on your turn, the bomb explodes.";
+    return current === null ? rule : `${rule} Next in order: ${current}.`;
   },
   setup: (built, { random }) => ({ built, state: { cards: createNumberDeck(random).slice(0, 5), atStart: null, choosing: built.game.captain } }),
   canCut: (declared, { state }) => {

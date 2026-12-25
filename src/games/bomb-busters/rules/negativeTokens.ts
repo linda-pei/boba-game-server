@@ -7,6 +7,7 @@ import type { MissionRule } from "./types";
  */
 export const negativeTokens: MissionRule<Record<string, never>, undefined> = {
   id: "negativeTokens",
-  describe: () => "Setup: put 2 tokens beside your stand showing values you don't have.",
+  describe: () =>
+    "Setup: instead of an info token, put 2 tokens beside your stand showing values you don't have (yellow is allowed). With fewer than 2 values missing, place fewer.",
   setupInfoPolicy: () => ({ count: 2, fake: false, beside: true }),
 };

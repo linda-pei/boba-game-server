@@ -21,8 +21,8 @@ export const russianToolbox: MissionRule<Record<string, never>, RussianToolboxSt
   id: "russianToolbox",
   describe: (_params, state) =>
     state.current === null
-      ? "Equipment is face down. No number cards left."
-      : `Equipment is face down. Cut all four ${state.current}s to flip the next card.`,
+      ? "The equipment cards are face down. No number cards are left."
+      : `The equipment cards are face down. When all 4 wires matching the number card (${state.current}) are cut, flip 1 equipment card: it's usable right away, whatever its number. Then the next number card is flipped; if its 4 wires are already cut, it's replaced without gaining equipment.`,
   setup: (built, { random }) => {
     const deck = createNumberDeck(random);
     // Shuffle the face-down equipment so its order doesn't hint at which card flips first.

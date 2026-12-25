@@ -41,7 +41,9 @@ export function flipNumberCard(game: BBGame, uid: string, value: number, hand: B
 export const pickNumber: MissionRule<Record<string, never>, PickNumberState> = {
   id: "pickNumber",
   describe: (_params, state) =>
-    state.current === null ? "Each turn: flip a face-up number card, then cut that value." : `This turn's cut: ${state.current}.`,
+    state.current === null
+      ? "On your turn, first flip one of the face-up number cards (your choice), then cut wires matching that number with a Dual or Solo Cut. When none are face up, they're all turned face up again. A number card is removed once its 4 wires are cut. If you have no wires matching any face-up number, skip your turn; the detonator doesn't advance."
+      : `This turn's number card is ${state.current}: cut wires matching it.`,
   setup: (built) => ({ built, state: { faceUp: Array.from({ length: 12 }, (_, i) => i + 1), current: null } }),
   canCut: (declared, { state }) => {
     if (state.current === null) return "Flip a number card first.";

@@ -94,8 +94,8 @@ export const tokenDraft: MissionRule<Params, TokenDraftState> = {
     state.status === "done"
       ? "The info tokens have been handed out."
       : mode === "give"
-        ? "After the first 2 yellow cuts, each player (captain first) gives an info token to the player on their left."
-        : "After the first 2 yellow cuts, random info tokens are laid out; each player (captain first) takes one and places it.",
+        ? "As soon as the first 2 yellow wires are cut, each player, starting with the captain and going clockwise, chooses an info token and gives it to the player on their left. That player puts it in front of a matching wire, or beside their stand if they have none."
+        : "As soon as the first 2 yellow wires are cut, as many random info tokens as there are players are laid out face up. Starting with the captain and going clockwise, each player takes one and puts it in front of a matching wire, or face up beside their stand if they have none.",
   setup: (built, { random }) => {
     const bag: BBDeclared[] = [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow" as const].flatMap((value) => Array<BBDeclared>(TOKENS_PER_VALUE).fill(value));
     for (let i = bag.length - 1; i > 0; i -= 1) {

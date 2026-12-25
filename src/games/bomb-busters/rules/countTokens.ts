@@ -8,7 +8,8 @@ import type { MissionRule } from "./types";
  */
 export const countTokens: MissionRule<Record<string, never>, undefined> = {
   id: "countTokens",
-  describe: () => "Info tokens show ×1, ×2 or ×3: how many of that value are on the stand, cut wires included. The Post-it may mark a cut wire.",
+  describe: () =>
+    "×1, ×2 and ×3 tokens replace the info tokens for the whole mission: during setup, when a cut fails, and with the Post-it (4). They show how many wires of that value are on that stand (1, 2 or 3), cut wires included. They can't go in front of a red wire. With the Post-it, a token can go in front of a cut wire.",
   infoToken: (wire, { stand }) => {
     if (wire.color === "red") return null;
     const count = stand.filter((other) => other.color === wire.color && (wire.color !== "blue" || other.sortKey === wire.sortKey)).length;

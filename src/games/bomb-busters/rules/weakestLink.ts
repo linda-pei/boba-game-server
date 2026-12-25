@@ -46,7 +46,7 @@ export const weakestLink: MissionRule<Record<string, never>, WeakestLinkState> =
   describe: (_params, state) =>
     state.revealed
       ? "The weakest link is known: no more constraints, and Double Detectors are back."
-      : "Someone secretly holds the Captain card: the weakest link, who must follow their hidden constraint. At the start of your turn you may name them and their constraint (a wrong guess costs 1 dial space).",
+      : "The character cards are hidden, so nobody has a Double Detector. Whoever was dealt the Captain card is secretly the weakest link: only they follow their constraint card, every turn, without saying so; everyone else ignores theirs. If the weakest link can't play because of it, the detonator advances 2 spaces and all the cards are revealed. At the start of your turn, you may name the weakest link and describe their constraint, without consulting the others: if you're wrong about either, the detonator advances 1 space; if you're right, all character cards are revealed, the constraints are discarded and Double Detectors work again.",
   setup: (built, { random }) => {
     const order = built.game.playerOrder;
     if (order.length < 3) throw new Error("This mission needs at least 3 players.");

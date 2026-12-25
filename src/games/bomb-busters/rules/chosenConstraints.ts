@@ -34,7 +34,8 @@ export function pickConstraint(game: BBGame, uid: string, id: ConstraintId): BBG
 
 export const chosenConstraints: MissionRule<Record<string, never>, ChosenConstraintsState> = {
   id: "chosenConstraints",
-  describe: () => "Follow the constraint card you picked. If you can't on your turn, flip it face down for good.",
+  describe: () =>
+    "Each player must follow the constraint card they picked. If you can't follow it at the start of your turn, flip it face down: you play normally for the rest of the game.",
   setup: (built) => ({ built, state: { picks: {}, flipped: [], queue: [...built.game.playerOrder], offer: [...NUMBER_CONSTRAINTS] } }),
   constraintFor: (uid, { state }) => (state.flipped.includes(uid) ? null : (state.picks[uid] ?? null)),
   canCut: (_declared, { state }) => (state.queue.length > 0 ? WAIT : null),

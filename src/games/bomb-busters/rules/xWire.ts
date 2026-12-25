@@ -21,8 +21,8 @@ export const xWire: MissionRule<Params, Record<string, never>> = {
   id: "xWire",
   describe: (params) =>
     params.lockedUntilYellow
-      ? "Each stand's X wire (blue) sits unsorted at the right end. X wires can only be cut once every yellow wire is cut, and equipment ignores them."
-      : "Each stand's X wire sits unsorted at the right end. Equipment ignores X wires, the Double Detector included.",
+      ? "Each stand has an X wire: a blue wire dealt before the others, not sorted, at the far right of the stand, with the X token in front. X wires are cut normally with a Dual or Solo Cut, but only after all the yellow wires are cut. Equipment can't be used on X wires: they ignore all equipment, including the Double Detector, the Super Detector and the General Radar."
+      : "The last wire dealt to each stand is its X wire: not sorted, at the far right of the stand, with the X token in front. Equipment can't be used on X wires: they ignore all equipment, including the Double Detector, the Super Detector and the General Radar.",
   canPointAt: (target, slot, { game, params }) => (locked(game, params) && isXSlot(unwrapPublic(game.stands)[target] ?? [], slot) ? LOCKED : null),
   isLockedSlot: (owner, slot, { game, params }) => locked(game, params) && isXSlot(unwrapPublic(game.stands)[owner] ?? [], slot),
   setup: (built, { params, random }) => {

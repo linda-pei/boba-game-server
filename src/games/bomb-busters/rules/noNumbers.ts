@@ -6,5 +6,6 @@ import type { MissionRule } from "./types";
  */
 export const noNumbers: MissionRule<Record<string, never>, undefined> = {
   id: "noNumbers",
-  describe: () => "Never say a number out loud: spell it, hold up fingers, make noises. Each slip advances the detonator 1 space.",
+  describe: () =>
+    "Never say a number out loud. Get it across some other way: spell it, make noises, hold up fingers… If someone says a number, the detonator advances 1 space.",
 };

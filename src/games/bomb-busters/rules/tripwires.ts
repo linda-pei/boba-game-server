@@ -14,7 +14,8 @@ import type { MissionRule } from "./types";
  */
 export const tripwires: MissionRule<Record<string, never>, Record<string, never>> = {
   id: "tripwires",
-  describe: () => "Yellow wires are tripwires: find a teammate's with the tripwire action (right: the dial moves back; wrong: it advances). They can't be cut any other way.",
+  describe: () =>
+    "The yellow wires are tripwires: they can't be cut normally, only one at a time with this mission's special action. On your turn, you can point at one of a teammate's wires as a tripwire: if it is, it's revealed and the detonator moves back 1 space; if not, an info token goes on it and the detonator advances 1 space (a red wire explodes the bomb). If you only have your own tripwire and red wires left, skip your turn.",
   setup: (built, { random }) => {
     const order = built.game.playerOrder;
     const recipients = order.length === 5 ? order.slice(1) : order.slice(0, 4);

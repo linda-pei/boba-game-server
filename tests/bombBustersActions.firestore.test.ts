@@ -243,7 +243,7 @@ describe("Constraints and can't play", () => {
     game: { ...built.game, ruleState: { ...built.game.ruleState, sharedConstraint: { deck: [], current, swapped: false, skips: 0 } } },
   });
 
-  it("L: a miss advances the dial 2; H: a miss places no token", async () => {
+  it("L: a miss advances the dial 2; H: a miss places no token and hides the value", async () => {
     const base = build(32, ["a", "b", "c", "d"], 11);
     const { value, slot } = missFor(base.hands.a, base.hands.b);
     for (const card of ["L", "H"]) {
@@ -255,6 +255,8 @@ describe("Constraints and can't play", () => {
       const game = await readGame();
       expect(game.dial.wrongGuesses).toBe(card === "L" ? 2 : 1);
       expect(slotsOf(game, "b")[slot].info === undefined).toBe(card === "H");
+      // H: the log doesn't reveal the missed wire's value either.
+      expect(game.log.at(-1)!.text.includes("wire was a")).toBe(card === "L");
       await testEnv.clearFirestore();
     }
   });

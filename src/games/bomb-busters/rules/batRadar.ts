@@ -56,8 +56,8 @@ export const batRadar: MissionRule<Record<string, never>, BatRadarState> = {
   id: "batRadar",
   describe: (_params, state) =>
     state.current === null
-      ? "Each turn: reveal a number card (it runs the General Radar), then choose who cuts that value."
-      : `This turn's cut: ${state.current}.`,
+      ? "No equipment except the General Radar, which is always usable. On your turn, reveal the top number card and use the General Radar with its value. Then choose who must cut that value (it can be you). A number card is discarded once its 4 wires are cut, and the deck is reshuffled when it runs out. If you only have red wires at the start of your turn, you must Reveal Your Red Wires."
+      : `This turn's number card is ${state.current}: choose who must cut that value (it can be you).`,
   setup: (built, { random }) => ({
     built: {
       ...built,

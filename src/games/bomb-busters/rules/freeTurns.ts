@@ -11,7 +11,8 @@ export interface FreeTurnsState {
 
 export const freeTurns: MissionRule<Record<string, never>, FreeTurnsState> = {
   id: "freeTurns",
-  describe: () => 'Take turns in any order: say "Snip!" to go. Nobody takes two turns in a row (except with 2 players).',
+  describe: () =>
+    'You don\'t play in clockwise order: take turns in any order you like. Say "Snip!" to become the active player. The same player can\'t take two turns in a row, except with 2 players or when they\'re the only one with wires left (FAQ).',
   setup: (built) => ({ built, state: { last: null } }),
   onPlay: ({ game, state }) => ({ game: { ...game, turn: "" }, state }),
   nextTurn: (actor) => ({ turn: "", state: { last: actor } }),
