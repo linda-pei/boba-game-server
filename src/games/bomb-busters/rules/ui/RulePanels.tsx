@@ -770,7 +770,11 @@ export function NobleWiresPanel({ game, uid, roomCode, hand, requestPick }: Rule
     <div className="bb-rule-panel">
       <span className="bb-label">Cut together</span>
       <NumberCard value={state.done ? "✓" : state.value} state={state.done ? "done" : "current"} />
-      {!state.done && <span className="bb-muted">Number deck: {state.deck.length}</span>}
+      {!state.done && (
+        <span className="bb-muted">
+          Number deck: {state.deck.length} card{state.deck.length === 1 ? "" : "s"} left
+        </span>
+      )}
       {mine.map((value, index) => {
         const targets = hand ? nobleTargets(game, uid, hand, value) : [];
         return targets.length > 0 && requestPick ? (
