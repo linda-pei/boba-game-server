@@ -154,6 +154,17 @@ describe("Dual Cut, end to end", () => {
     expect((await readHand(target)).flat()[slot].cut).toBe(true);
   });
 
+  it("a miss that blows the detonator also shows that wire to everyone, whatever its color", async () => {
+    const built = build(4, ["a", "b", "c"], 5, (b) => ({ ...b, game: { ...b.game, dial: { ...b.game.dial, wrongGuesses: b.game.dial.limit - 1 } } }));
+    await seat(built);
+    const { value, slot } = missFor(built.hands.a, built.hands.b);
+    await as("a", () => actions.declareDualCut(roomCode, "a", "b", [slot], value));
+    await as("b", () => actions.resolveDualCutAsTarget(roomCode, "b"));
+    const game = await readGame();
+    expect(game.phase).toBe("mission-lost");
+    expect(slotsOf(game, "b")[slot]).toMatchObject({ cut: true, revealed: { color: "blue", sortKey: built.hands.b.flat()[slot].sortKey } });
+  });
+
   it("the Double Detector can't name yellow (FAQ)", async () => {
     const built = build(4, ["a", "b", "c"], 5);
     const holder = ["a", "b", "c"].find((uid) => find(built.hands[uid], (wire) => wire.color === "yellow") !== -1)!;

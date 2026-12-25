@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { doc, onSnapshot, runTransaction, writeBatch, type Transaction } from "firebase/firestore";
+import { doc, onSnapshot, runTransaction, writeBatch, type DocumentReference, type Transaction } from "firebase/firestore";
 import { db } from "../../firebase";
 import type { BBDeclared, BBDetector, BBGame, BBHand, BBHandWire, BBInfoToken, BBPendingAction, Room } from "../../types";
 import {
@@ -158,6 +158,17 @@ async function readGameAndHand(transaction: Transaction, roomCode: string, uid: 
 /** The whole stand (cut wires included) that holds this flat slot. */
 function standOf(hand: BBHandWire[][], flatIndex: number): BBHandWire[] {
   return hand[locateSlot(hand, flatIndex).stand];
+}
+
+/**
+ * A cut that ends the mission turns the cut wire(s) face up for everyone, whatever their color.
+ * `hand` and `handRef` are the stand owner's (`uid`); does nothing unless `game` is lost.
+ */
+function revealOnLoss(transaction: Transaction, handRef: DocumentReference, hand: BBHandWire[][], game: BBGame, uid: string, slots: number[]): BBGame {
+  if (game.phase !== "mission-lost" || slots.length === 0) return game;
+  const wires = hand.flat();
+  transaction.update(handRef, { stands: wrapHand(slots.reduce((next, slot) => cutInHand(next, slot), hand)) });
+  return slots.reduce((next, slot) => revealExplodedWire(next, uid, slot, wires[slot]), game);
 }
 
 function cutInHand(hand: BBHandWire[][], flatIndex: number): BBHandWire[][] {
@@ -375,12 +386,8 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       if (game.stabilized) {
         transaction.set(gameRef, addLog(finishTurnWithRules(game, pending.by), `🛡️ The Stabilizer held: ${mention(pending.by)} hit a red wire, but the bomb didn't explode.`));
       } else {
-        // Show the team which wire it was.
-        const deadly = deadlyCheck(game);
-        const blown = pending.slots.filter((slot) => deadly(wires[slot]));
-        const shown = blown.reduce((next, slot) => revealExplodedWire(next, uid, slot, wires[slot]), game);
-        transaction.update(handRef, { stands: wrapHand(blown.reduce((next, slot) => cutInHand(next, slot), hand)) });
-        transaction.set(gameRef, addLog(loseMission(shown, "A red wire was cut."), `💥 ${mention(pending.by)} cut a red wire.`));
+        const lost = revealOnLoss(transaction, handRef, hand, loseMission(game, "A red wire was cut."), uid, pending.slots);
+        transaction.set(gameRef, addLog(lost, `💥 ${mention(pending.by)} cut a red wire.`));
       }
       return { status: "done" };
     }
@@ -404,7 +411,7 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
 
     // Mission 38: a flipped-wire cut that misses explodes the bomb.
     if (pending.flipped) {
-      transaction.set(gameRef, addLog(loseMission(game, "The captain's flipped-wire cut missed."), `💥 ${mention(pending.by)} guessed ${describeDeclared(pending.declared)} for their flipped wire, but ${mention(uid)}'s wire didn't match.`));
+      transaction.set(gameRef, addLog(revealOnLoss(transaction, handRef, hand, loseMission(game, "The captain's flipped-wire cut missed."), uid, pending.slots), `💥 ${mention(pending.by)} guessed ${describeDeclared(pending.declared)} for their flipped wire, but ${mention(uid)}'s wire didn't match.`));
       return { status: "done" };
     }
     const options = outcome.infoCandidates.map((index) => pending.slots[index]);
@@ -414,7 +421,7 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
     const guessed = `${mention(pending.by)} guessed ${values.map(describeDeclared).join(" or ")}`;
     const fatal = wrongGuessLoss(game, pending.by, uid);
     if (fatal) {
-      transaction.set(gameRef, addLog(loseMission(game, fatal), `💥 ${guessed} and missed. ${fatal}`));
+      transaction.set(gameRef, addLog(revealOnLoss(transaction, handRef, hand, loseMission(game, fatal), uid, pending.slots), `💥 ${guessed} and missed. ${fatal}`));
       return { status: "done" };
     }
     const actual = mustConfirm
@@ -432,7 +439,7 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       : wrong.phase === "mission-lost"
         ? `💥 ${guessed}, but ${actual}. The detonator reached the skull.`
         : `❌ ${guessed}, but ${actual}.`;
-    transaction.set(gameRef, addLog(finishTurnWithRules(wrong, pending.by), text));
+    transaction.set(gameRef, addLog(finishTurnWithRules(revealOnLoss(transaction, handRef, hand, wrong, uid, pending.slots), pending.by), text));
     return { status: "done" };
   });
 }
@@ -453,7 +460,7 @@ export async function completeOwnCut(roomCode: string, uid: string, choice?: num
       // Mission 38: the claimed wire is the flipped one; if it isn't that value, the bomb explodes.
       const slot = flippedIndex(game, uid);
       if (slot === -1 || !wireMatches(wires[slot], pending.declared)) {
-        transaction.set(gameRef, addLog(loseMission(game, "The captain's flipped wire wasn't that value."), `💥 ${mention(uid)}'s flipped wire wasn't a ${describeDeclared(pending.declared)}.`));
+        transaction.set(gameRef, addLog(revealOnLoss(transaction, handRef, hand, loseMission(game, "The captain's flipped wire wasn't that value."), uid, slot === -1 ? [] : [slot]), `💥 ${mention(uid)}'s flipped wire wasn't a ${describeDeclared(pending.declared)}.`));
         return { status: "done" };
       }
       transaction.update(handRef, { stands: wrapHand(cutInHand(hand, slot)) });
@@ -491,7 +498,7 @@ export async function soloCut(roomCode: string, uid: string, declared: BBDeclare
       const remaining = declared === "yellow" ? game.wireTotals.yellow - game.cutCounts.yellow : (game.wireTotals.blue[declared] ?? 0) - (game.cutCounts.blue[declared] ?? 0);
       if (visible.length + 1 !== remaining) throw new Error("That wouldn't be every remaining wire of that value.");
       if (!wireMatches(hand.flat()[flippedSlot], declared)) {
-        transaction.set(gameRef, addLog(loseMission(game, "The captain's flipped wire wasn't that value."), `💥 ${mention(uid)}'s flipped wire wasn't a ${describeDeclared(declared)}.`));
+        transaction.set(gameRef, addLog(revealOnLoss(transaction, handRef, hand, loseMission(game, "The captain's flipped wire wasn't that value."), uid, [flippedSlot]), `💥 ${mention(uid)}'s flipped wire wasn't a ${describeDeclared(declared)}.`));
         return;
       }
     }
@@ -824,7 +831,8 @@ async function declareGroupCut(roomCode: string, uid: string, picks: WirePick[],
     const wires = hand.flat();
     const mine = picks.filter((pick) => pick.uid === uid);
     if (mine.some((pick) => !spec.matches(wires[pick.slot]))) {
-      transaction.set(gameRef, addLog(loseMission(game, spec.lost), spec.failLog(uid)));
+      const shown = revealOnLoss(transaction, handRef, hand, loseMission(game, spec.lost), uid, mine.map((pick) => pick.slot));
+      transaction.set(gameRef, addLog(shown, spec.failLog(uid)));
       return;
     }
     let nextHand = hand;
@@ -875,7 +883,8 @@ export async function resolveGroupCutAsOwner(roomCode: string, uid: string): Pro
 
     const wires = hand.flat();
     if (mine.some((pick) => !spec.matches(wires[pick.slot]))) {
-      transaction.set(gameRef, addLog(loseMission(game, spec.lost), spec.failLog(uid)));
+      const shown = revealOnLoss(transaction, handRef, hand, loseMission(game, spec.lost), uid, mine.map((pick) => pick.slot));
+      transaction.set(gameRef, addLog(shown, spec.failLog(uid)));
       return;
     }
     let nextHand = hand;
@@ -1119,7 +1128,7 @@ export async function resolveTripwireAsTarget(roomCode: string, uid: string): Pr
     if (game.phase !== "resolving" || pending?.kind !== "tripwire" || pending.target !== uid) return;
     const wire = hand.flat()[pending.slot];
     if (wire.color === "red") {
-      transaction.set(gameRef, addLog(loseMission(game, "The tripwire action hit a red wire."), `💥 ${mention(pending.by)} pointed at ${mention(uid)}'s red wire.`));
+      transaction.set(gameRef, addLog(revealOnLoss(transaction, handRef, hand, loseMission(game, "The tripwire action hit a red wire."), uid, [pending.slot]), `💥 ${mention(pending.by)} pointed at ${mention(uid)}'s red wire.`));
       return;
     }
     if (wire.color === "yellow") {
@@ -1133,6 +1142,6 @@ export async function resolveTripwireAsTarget(roomCode: string, uid: string): Pr
     const marked = token ? placeInfoToken(game, uid, pending.slot, token) : game;
     const wrong = advanceDial({ ...marked, pendingAction: null });
     const text = wrong.phase === "mission-lost" ? `💥 ${mention(uid)}'s wire was a ${describeWire(wire)}, not a tripwire. The detonator reached the skull.` : `❌ ${mention(uid)}'s wire was a ${describeWire(wire)}, not a tripwire.`;
-    transaction.set(gameRef, addLog(finishTurnWithRules(wrong, pending.by), text));
+    transaction.set(gameRef, addLog(finishTurnWithRules(revealOnLoss(transaction, handRef, hand, wrong, uid, [pending.slot]), pending.by), text));
   });
 }
