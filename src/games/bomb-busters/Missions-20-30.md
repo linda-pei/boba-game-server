@@ -26,7 +26,7 @@ Source notes: [`notes/bomb-busters/missions-20-30.txt`](../../../notes/bomb-bust
 | 27 | Playing with Wire | 1 | 4 | Captain places no setup token | `tokenDraft` after 2 yellow cuts (random tokens, one per player, captain picks first); `noDoubleDetector`; `captainNoSetupToken`. #7 excluded. |
 | 28 | Captain Careless | 2 | 4 | 3 red, 4 yellow | `careless`: captain has no Double Detector and can't use equipment, and a failed Dual Cut explodes. Teammates' Walkie-Talkies and General Radar still include them. |
 | 29 | Guessing Game | 3 | 0 | Captain places no setup token (`captainNoSetupToken`) | `guessingGame`: hidden number-card hands; each turn, the player to the active player's right plays a hidden card; if the active player cut that value, the dial advances. |
-| 30 | Speed Mission | 1 out of 2 | 4 | — | `audioTimer` with mission 30's track (the audio runs the mission) + `openDeck`: a shared face-down number deck anyone can flip when the audio says to. |
+| 30 | Speed Mission | 1 out of 2 | 4 | — | `audioTimer` with mission 30's track (the audio runs the mission) + `openDeck`: a shared face-down number deck the active player flips when the audio says to. |
 
 From mission 20 on, missions use all 48 blue wires, one equipment card per player, and the False Bottom in the pool, unless noted.
 
@@ -114,7 +114,7 @@ From mission 20 on, missions use all 48 blue wires, one equipment card per playe
   - FAQ: with the Coffee Mug (#11), the active player skips their action and takes the face-down card, so the dial can't advance. A player with no wires left puts their cards under the deck. Both are listed as fixes in `Missions-31-42.md`.
 - **30, `audioTimer` + `openDeck`:**
   - The card has no other rules: the audio track gives the instructions and acts as the timer, like 19.
-  - The board shows a face-down deck of the 12 number cards and a "Flip the next number card" button that anyone can press. The flipped card is shown to everyone, and the deck reshuffles when it runs out.
+  - The board shows a face-down deck of the 12 number cards and a "Flip the next number card" button that only the active player sees. The flipped card is shown to everyone, and the deck reshuffles when it runs out.
 
 ## Status
 
