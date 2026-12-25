@@ -51,7 +51,7 @@ export const nobleWires: MissionRule<Record<string, never>, NobleWiresState> = {
   describe: (_params, state) =>
     state.done
       ? `The four ${state.value}s are cut. Mark your wires for the number cards you were dealt.`
-      : `The face-up number card is ${state.value}: cut all four ${state.value}s at the same time with "Identify all four" (you don't need to hold any). Until then, at the end of each round the ${state.value} is discarded and the next card from the number deck replaces it.`,
+      : `The 4 wires matching the number card (${state.value}) must be cut at the same time. Special action ("Identify all four"): point at and cut the four ${state.value}s, even if you don't have any of them. If you fail, the bomb explodes. Until then, at the end of each round, before the captain's turn, the number card is discarded and the next card from the number deck replaces it.`,
   setup: (built, { random }) => {
     const numbers = createNumberDeck(random);
     return { built, state: { value: numbers[0], deck: numbers.slice(1, 9), done: false, dealt: {} } };
