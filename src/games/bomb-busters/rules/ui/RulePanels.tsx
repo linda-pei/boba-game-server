@@ -768,7 +768,7 @@ export function NobleWiresPanel({ game, uid, roomCode, hand, requestPick }: Rule
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't place the token.");
   return (
     <div className="bb-rule-panel">
-      <span className="bb-label">Cut together</span>
+      <span className="bb-label">Number card</span>
       <NumberCard value={state.done ? "✓" : state.value} state={state.done ? "done" : "current"} />
       {!state.done && (
         <span className="bb-muted">
