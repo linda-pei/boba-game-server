@@ -127,7 +127,7 @@ From mission 31 on, missions use all 48 blue wires, one equipment card per playe
     - If the flipped wire then turns out not to be red, the Reveal is refused, and the captain's only option is a flipped cut.
 - **39, `randomSetupToken` + `noblewires` (a `forwich` variant):**
   - **Setup:** no equipment. One face-up number N, and an 8-card face-down number deck. Setup tokens are random values, with yellow redrawn: put on a matching wire, or beside the stand if there's none.
-  - **Rule:** `canCut` blocks N. "Identify all four" can be done even if you hold no N, and a miss explodes the bomb. Until then, `onTurnEnd` discards the deck's top card each round.
+  - **Rule:** `canCut` blocks N. "Identify all four" can be done even if you hold no N, and a miss explodes the bomb. Until then, at the end of each round `onTurnEnd` discards the face-up card and the deck's top card becomes the new N (user's ruling, 2026-12-24; the transcribed card text says the deck's top card is discarded). A deck card whose value already has a cut wire is skipped, since it can't be cut four at once.
   - **After a success:** the remaining deck cards are dealt out, captain first. Each player places an info token for every card they got, in front of a matching uncut wire. A card for a value they don't hold, or that's all cut, is ignored (FAQ). Like the token draft, each placement runs on the player's own client.
 - **41, `tripwires`:**
   - **Setup:** yellow wires = the number of players (max 4). One goes to each player (none to the captain with 5 players), sorted into their stand like any wire. The dial starts 1 space from the skull, and setup tokens are random as in 39. The False Bottom is excluded.

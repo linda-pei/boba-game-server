@@ -772,7 +772,7 @@ export function NobleWiresPanel({ game, uid, roomCode, hand, requestPick }: Rule
       <NumberCard value={state.done ? "✓" : state.value} state={state.done ? "done" : "current"} />
       {!state.done && (
         <span className="bb-muted">
-          Number deck: {state.deck.length} card{state.deck.length === 1 ? "" : "s"} left
+          Number deck: {state.deck.length} card{state.deck.length === 1 ? "" : "s"} left (at the end of each round, the face-up card is discarded and the next one replaces it)
         </span>
       )}
       {mine.map((value, index) => {
