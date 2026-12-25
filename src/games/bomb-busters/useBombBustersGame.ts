@@ -53,7 +53,7 @@ import { rewindForTripwire } from "./rules/tripwires";
 import { accuseWeakestLink } from "./rules/weakestLink";
 import { playGuessCard } from "./rules/guessingGame";
 import { flipOpenDeck, type OpenDeckState } from "./rules/openDeck";
-import { isAudioPaused, pauseAudio, resumeAudio, type AudioTimerState } from "./rules/audioTimer";
+import { pauseAudio, resumeAudio, startAudio, type AudioTimerState } from "./rules/audioTimer";
 import { flipNumberCard, playableNumbers, type PickNumberState } from "./rules/pickNumber";
 import { draftRecipient, placeDraftToken, takeDraftToken, type TokenDraftState } from "./rules/tokenDraft";
 import {
@@ -992,14 +992,19 @@ export async function playGuessNumber(roomCode: string, uid: string, value: numb
 
 // ---- Missions 19, 30, 42: the mission audio ----
 
-/** Anyone pauses or resumes the mission audio for the whole team. */
-export async function setAudioPaused(roomCode: string, uid: string, paused: boolean): Promise<void> {
+export type AudioControl = "start" | "pause" | "resume";
+
+/** Anyone starts the mission audio for the whole team, then pauses or resumes it for everyone. */
+export async function controlAudio(roomCode: string, uid: string, control: AudioControl): Promise<void> {
   await updateGame(roomCode, (game) => {
     if (game.phase !== "playing" && game.phase !== "resolving") throw new Error("The mission isn't in play.");
     const state = game.ruleState.audioTimer as AudioTimerState | undefined;
-    if (!state || isAudioPaused(state) === paused) return game;
-    const next = paused ? pauseAudio(state, Date.now()) : resumeAudio(state, Date.now());
-    return addLog({ ...game, ruleState: { ...game.ruleState, audioTimer: next } }, paused ? `⏸ ${mention(uid)} paused the audio.` : `▶ ${mention(uid)} resumed the audio.`);
+    if (!state) return game;
+    const now = Date.now();
+    const next = control === "start" ? startAudio(state, now) : control === "pause" ? pauseAudio(state, now) : resumeAudio(state, now);
+    if (next === state) return game;
+    const verb = { start: "▶ %s started the audio for everyone.", pause: "⏸ %s paused the audio.", resume: "▶ %s resumed the audio." }[control];
+    return addLog({ ...game, ruleState: { ...game.ruleState, audioTimer: next } }, verb.replace("%s", mention(uid)));
   });
 }
 
