@@ -400,6 +400,17 @@ describe("Mission special actions", () => {
     expect(game.result?.reason).toMatch(/flipped/);
   });
 
+  it("35: no setup info token in front of an X wire (the X token is there)", async () => {
+    const raw = buildMissionWithRules(["a", "b"], getMission(35), seeded(22));
+    await seat(raw);
+    const x = raw.hands.a[0].length - 1;
+    expect(raw.hands.a[0][x].color).toBe("blue");
+    await expect(as("a", () => actions.placeSetupInfo(roomCode, "a", x))).rejects.toThrow(/X token/);
+    const other = raw.hands.a[0].findIndex((w, i) => w.color === "blue" && i !== x);
+    await as("a", () => actions.placeSetupInfo(roomCode, "a", other));
+    expect(slotsOf(await readGame(), "a")[other].info).toBeTruthy();
+  });
+
   it("22: setup tokens go beside the stand (values you don't hold); then the draft hands tokens to the left", async () => {
     const raw = buildMissionWithRules(["a", "b", "c"], getMission(22), seeded(21));
     await seat(raw);
