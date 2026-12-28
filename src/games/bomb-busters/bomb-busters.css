@@ -355,6 +355,26 @@ button.bb-wire.bb-wire--cut:disabled { opacity: 0.35; }
   font-weight: 600;
   text-align: center;
 }
+/* The last action, with a button that opens the full history in a side drawer. */
+.bb-last-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.bb-history { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.bb-history__item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.bb-history__item:first-child { font-weight: 700; }
+.bb-history__time { color: var(--ink-soft); font-size: 0.78rem; font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 0.1rem; }
 .bb-setup-note { margin: 0.5rem 0 0; color: var(--ink-soft); font-size: 0.82rem; text-align: left; }
 /* Match the surrounding controls: same font, size and weight as the small buttons. */
 .bb-select { padding: 0.35em 2.2em 0.35em 0.7em; font-family: var(--font-body); font-size: 0.85rem; font-weight: 600; }
