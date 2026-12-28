@@ -6,6 +6,7 @@ import type { BBDeclared, BBDetector, BBGame, BBHandWire, BBLabel, BBPublicSlot,
 import GameBanner from "../../components/shared/GameBanner";
 import GameEndButtons from "../../components/shared/GameEndButtons";
 import ResignButton from "../../components/shared/ResignButton";
+import SideDrawer from "../../components/shared/SideDrawer";
 import TurnStatus from "../../components/shared/TurnStatus";
 import {
   areAdjacent,
@@ -180,6 +181,7 @@ function Board({
 }) {
   const mission = getMission(game.missionId);
   const dialSteps = Math.max(game.dial.limit, dialSpacesLeft(game.dial));
+  const [historyOpen, setHistoryOpen] = useState(false);
   return (
     <section className="bb-board" aria-label="Bomb">
       <div className="bb-mission">
@@ -192,8 +194,26 @@ function Board({
       </div>
       {/* The latest move sits right under the mission so nobody misses it. */}
       {game.log.length > 0 && (
-        <p className="bb-last-action" aria-live="polite">{renderLog(room, game.log[game.log.length - 1].text)}</p>
+        <div className="bb-last-action-row">
+          <p className="bb-last-action" aria-live="polite">{renderLog(room, game.log[game.log.length - 1].text)}</p>
+          <button type="button" className="btn btn--ghost btn--sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen((open) => !open)}>
+            📜 History
+          </button>
+        </div>
       )}
+      <SideDrawer open={historyOpen} title="Game history" onClose={() => setHistoryOpen(false)}>
+        <ol className="bb-history">
+          {[...game.log].reverse().map((entry, index) => (
+            <li key={`${entry.at}-${index}`} className="bb-history__item">
+              <time className="bb-history__time" dateTime={new Date(entry.at).toISOString()}>
+                {new Date(entry.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+              </time>
+              <span>{renderLog(room, entry.text)}</span>
+            </li>
+          ))}
+        </ol>
+        {game.log.length >= 40 && <p className="bb-muted">Showing the last 40 moves.</p>}
+      </SideDrawer>
       {getMission(game.missionId).rules.map(({ id }) => {
         const Panel = RULE_PANELS[id];
         return Panel ? <Panel key={id} roomCode={roomCode} game={game} room={room} uid={uid} hand={hand} requestPick={requestPick} /> : null;

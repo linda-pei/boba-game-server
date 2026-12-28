@@ -1,0 +1,47 @@
+/* Right-edge panel with no backdrop: the page behind stays usable. Above the emote bar (50). */
+.side-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 88vw);
+  background: var(--surface);
+  color: var(--ink);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-3);
+  animation: side-drawer-in 160ms ease-out;
+}
+
+.side-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  /* Leave room on the right for the fixed theme toggle (36px at 12px from the edge). */
+  padding: 0.75rem 3.75rem 0.75rem 1rem;
+  min-height: 60px;
+  border-bottom: 1px solid var(--border);
+}
+
+.side-drawer__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.side-drawer__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1.25rem;
+}
+
+@keyframes side-drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-drawer { animation: none; }
+}
