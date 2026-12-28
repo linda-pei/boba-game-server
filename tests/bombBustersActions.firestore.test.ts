@@ -165,6 +165,32 @@ describe("Dual Cut, end to end", () => {
     expect(slotsOf(game, "b")[slot]).toMatchObject({ cut: true, revealed: { color: "blue", sortKey: built.hands.b.flat()[slot].sortKey } });
   });
 
+  it("a miss logs only what the token shows: even/odd in 21, nothing true for Red Herring in 17", async () => {
+    const built = build(21, ["a", "b", "c"], 5);
+    await seat(built);
+    const { value, slot } = missFor(built.hands.a, built.hands.b);
+    await as("a", () => actions.declareDualCut(roomCode, "a", "b", [slot], value));
+    await as("b", () => actions.resolveDualCutAsTarget(roomCode, "b"));
+    const actual = built.hands.b.flat()[slot].sortKey;
+    const text = (await readGame()).log.at(-1)!.text;
+    expect(text).toMatch(new RegExp(`wire is ${actual % 2 === 0 ? "even" : "odd"}\\.$`));
+    expect(text).not.toMatch(new RegExp(`\\b${actual}\\b`));
+
+    await testEnv.clearFirestore();
+    // Red Herring is the captain, who plays first: hand the turn to someone else, who misses on their stand.
+    const herring = build(17, ["a", "b", "c"], 6, (b) => ({ ...b, game: { ...b.game, turn: b.game.playerOrder[1] } }));
+    const target = (herring.game.ruleState.redHerring as { uid: string }).uid;
+    const active = herring.game.turn;
+    expect(target).not.toBe(active);
+    await seat(herring);
+    const miss = missFor(herring.hands[active], herring.hands[target]);
+    await as(active, () => actions.declareDualCut(roomCode, active, target, [miss.slot], miss.value));
+    await as(target, () => actions.resolveDualCutAsTarget(roomCode, target));
+    const herringLog = (await readGame()).log.at(-1)!.text;
+    expect(herringLog).toMatch(/wire didn't match\.$/);
+    expect(herringLog).not.toContain(String(herring.hands[target].flat()[miss.slot].sortKey) + ".");
+  });
+
   it("the Double Detector can't name yellow (FAQ)", async () => {
     const built = build(4, ["a", "b", "c"], 5);
     const holder = ["a", "b", "c"].find((uid) => find(built.hands[uid], (wire) => wire.color === "yellow") !== -1)!;
@@ -256,7 +282,7 @@ describe("Constraints and can't play", () => {
       expect(game.dial.wrongGuesses).toBe(card === "L" ? 2 : 1);
       expect(slotsOf(game, "b")[slot].info === undefined).toBe(card === "H");
       // H: the log doesn't reveal the missed wire's value either.
-      expect(game.log.at(-1)!.text.includes("wire was a")).toBe(card === "L");
+      expect(game.log.at(-1)!.text.includes("wire is a")).toBe(card === "L");
       await testEnv.clearFirestore();
     }
   });
