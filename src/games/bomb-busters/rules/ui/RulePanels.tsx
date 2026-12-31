@@ -733,8 +733,14 @@ export function PointedSequencePanel({ game, room, uid, roomCode }: RulePanelPro
   const place = (atStart: boolean) => void placeSequenceArrow(roomCode, uid, atStart).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't place it."));
   const arrow = (atStart: boolean) =>
     choosing ? (
-      <button key={atStart ? "start" : "end"} className="btn btn--secondary btn--sm" type="button" onClick={() => place(atStart)}>
-        {atStart ? "➡️ Start here" : "End here ⬅️"}
+      <button
+        key={atStart ? "start" : "end"}
+        className="btn btn--secondary btn--sm"
+        type="button"
+        aria-label={atStart ? "Start here: cut left to right" : "Start here: cut right to left"}
+        onClick={() => place(atStart)}
+      >
+        {atStart ? "➡️ Start here" : "Start here ⬅️"}
       </button>
     ) : state.atStart === atStart && state.cards.length > 0 ? (
       <span key={atStart ? "start" : "end"} className="bb-rule-panel__arrow">{atStart ? "➡️" : "⬅️"}</span>
