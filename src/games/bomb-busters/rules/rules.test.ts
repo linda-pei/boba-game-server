@@ -678,6 +678,27 @@ describe("missions 31–42", () => {
     expect(ruleLockedSlot(game, "b", xSlot)).toBe(false);
   });
 
+  it("36: with one card left, nobody places the arrow: that card is simply next", () => {
+    const built = buildMissionWithRules(["a", "b", "c"], getMission(36), seeded(8));
+    const base = placeArrow(playing(built.game), "a", true);
+    const { cards } = base.ruleState.pointedSequence as PointedSequenceState;
+    let game: BBGame = { ...base, ruleState: { ...base.ruleState, pointedSequence: { cards: cards.slice(0, 2), atStart: true, choosing: null } } };
+    let cutCount = 0;
+    ["a", "b", "c"].forEach((uid) =>
+      built.hands[uid].flat().forEach((wire, index) => {
+        if (cutCount < 2 && wire.color === "blue" && wire.sortKey === cards[0]) {
+          game = cutWithRules(game, uid, index, wire);
+          cutCount += 1;
+        }
+      }),
+    );
+    const state = game.ruleState.pointedSequence as PointedSequenceState;
+    expect(state.cards).toEqual([cards[1]]);
+    expect(state.choosing).toBeNull();
+    expect(sequenceCurrent(state)).toBe(cards[1]);
+    expect(ruleCanCut(game, cards[1])).toBeNull();
+  });
+
   it("36: the captain places the arrow; values go in arrow order; after 2 cuts the card leaves", () => {
     const built = buildMissionWithRules(["a", "b", "c"], getMission(36), seeded(8));
     let game = playing(built.game);
