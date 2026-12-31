@@ -490,6 +490,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   const [detector, setDetector] = useState<BBDetector>("none");
   const [xray, setXray] = useState<BBDeclared | null>(null);
   const [useXray, setUseXray] = useState(false);
+  const [flipGuessOpen, setFlipGuessOpen] = useState(false);
   const [equipMode, setEquipMode] = useState<EquipMode>(null);
   // A rule panel asked the player to pick wires anywhere (e.g. Red Alert's three reds).
   const [rulePick, setRulePick] = useState<{
@@ -525,6 +526,7 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
     setDetector("none");
     setXray(null);
     setUseXray(false);
+    setFlipGuessOpen(false);
     setEquipMode(null);
     setWalkieTo(null);
     setRecharge([]);
@@ -799,7 +801,13 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
   // Mission 38: with no detector, the captain may name a value they don't visibly hold, claiming it's their flipped wire.
   const flippedChoices: BBDeclared[] =
     myFlipped !== -1 && detector === "none" && !useXray
-      ? [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow" as const].filter((value) => !declarable.includes(value) && !ruleCanCut(game, value))
+      ? [...Array.from({ length: 12 }, (_, i) => i + 1), "yellow" as const].filter(
+          (value) =>
+            !declarable.includes(value) &&
+            !ruleCanCut(game, value) &&
+            // Only values the flipped wire could still be: some of them are left uncut in the bomb.
+            (value === "yellow" ? game.wireTotals.yellow - game.cutCounts.yellow : (game.wireTotals.blue[value] ?? 0) - (game.cutCounts.blue[value] ?? 0)) > 0,
+        )
       : [];
 
   // Only built once wires are selected (it reads the target).
@@ -833,16 +841,26 @@ export default function BombBustersGameBoard({ roomCode }: { roomCode: string })
                     </button>
                   ))}
               </div>
-              {flippedChoices.length > 0 && (
-                <div className="bb-values" aria-label="Your flipped wire">
-                  <span className="bb-muted">…or guess your flipped wire (a miss explodes):</span>
-                  {flippedChoices.map((value) => (
-                    <button key={String(value)} type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={() => declare(value)}>
-                      {describeDeclared(value)}
+              {flippedChoices.length > 0 &&
+                (flipGuessOpen ? (
+                  <div className="bb-values" aria-label="Your flipped wire">
+                    <span className="bb-muted">Your flipped wire is… (if it isn&apos;t, the bomb explodes)</span>
+                    {flippedChoices.map((value) => (
+                      <button key={String(value)} type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={() => declare(value)}>
+                        {describeDeclared(value)}
+                      </button>
+                    ))}
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setFlipGuessOpen(false)}>
+                      Cancel
                     </button>
-                  ))}
-                </div>
-              )}
+                  </div>
+                ) : (
+                  <div className="bb-values">
+                    <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={() => setFlipGuessOpen(true)}>
+                      🔄 Pair it with my flipped wire…
+                    </button>
+                  </div>
+                ))}
     </div>
   );
 
