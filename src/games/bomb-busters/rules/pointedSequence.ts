@@ -55,7 +55,8 @@ export const pointedSequence: MissionRule<Record<string, never>, PointedSequence
     // The active player (whose turn made the cut) places the arrow again.
     return { state: { ...state, cards, choosing: cards.length > 0 ? game.turn : null } };
   },
-  cantPlay: stuckExplodes(),
+  // Every cut waits while the sequence card is being placed: that isn't being stuck.
+  cantPlay: { ...stuckExplodes(), allowed: (_uid, _hand, { state, noLegalMove }) => noLegalMove && !state.choosing },
   turnStatus: (viewer, { state }) =>
     state.choosing === viewer ? { mine: true, text: "Place the sequence card at either end of the number cards." } : undefined,
 };

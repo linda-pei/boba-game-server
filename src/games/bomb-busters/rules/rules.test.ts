@@ -683,6 +683,8 @@ describe("missions 31–42", () => {
     let game = playing(built.game);
     const { cards } = game.ruleState.pointedSequence as PointedSequenceState;
     expect(ruleCanCut(game, cards[0])).toMatch(/sequence card/);
+    // Waiting for the arrow isn't being stuck: no "can't cut anything" (which would explode the bomb).
+    expect(cantPlayOption(game, "a", built.hands.a)).toBeNull();
     expect(() => placeArrow(game, "b", true)).toThrow(/not your turn/);
     game = placeArrow(game, "a", false);
     const last = cards[4];
