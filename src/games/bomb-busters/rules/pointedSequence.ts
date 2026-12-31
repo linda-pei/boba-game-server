@@ -7,7 +7,7 @@ import type { MissionRule } from "./types";
  * Mission 36: 5 number cards in a line, and the sequence card (an arrow) at one end, placed by the
  * captain. Values on the cards must be cut in arrow order, starting with the card next to the arrow.
  * Once 2 wires of that value are cut, its card leaves the line, and the player who cut them puts the
- * arrow at either end again. Values not on the cards can be cut any time. As in mission 9, a player
+ * arrow at either end again (not once a single card is left). Values not on the cards can be cut any time. As in mission 9, a player
  * with nothing they may cut makes the bomb explode.
  */
 export interface PointedSequenceState {
@@ -37,7 +37,7 @@ export const pointedSequence: MissionRule<Record<string, never>, PointedSequence
   describe: (_params, state) => {
     const current = sequenceCurrent(state);
     const rule =
-      "Wires matching the face-up number cards must be cut in the order the arrow shows. Each time 2 wires of the number next to the arrow are cut, that card is removed, and the player who cut them puts the arrow at either end of the line. Other values can be cut at any time. If you can't cut anything on your turn, the bomb explodes.";
+      "Wires matching the face-up number cards must be cut in the order the arrow shows. Each time 2 wires of the number next to the arrow are cut, that card is removed, and the player who cut them puts the arrow at either end of the line (once one card is left, it's simply next). Other values can be cut at any time. If you can't cut anything on your turn, the bomb explodes.";
     return current === null ? rule : `${rule} Next in order: ${current}.`;
   },
   setup: (built, { random }) => ({ built, state: { cards: createNumberDeck(random).slice(0, 5), atStart: null, choosing: built.game.captain } }),
@@ -52,8 +52,9 @@ export const pointedSequence: MissionRule<Record<string, never>, PointedSequence
     const current = sequenceCurrent(state);
     if (current === null || wire.color !== "blue" || wire.sortKey !== current || (game.cutCounts.blue[current] ?? 0) < 2) return { state };
     const cards = state.cards.filter((card) => card !== current);
-    // The active player (whose turn made the cut) places the arrow again.
-    return { state: { ...state, cards, choosing: cards.length > 0 ? game.turn : null } };
+    // The active player (whose turn made the cut) places the arrow again. With one card left the
+    // direction doesn't matter: it's simply next.
+    return { state: { ...state, cards, choosing: cards.length > 1 ? game.turn : null } };
   },
   // Every cut waits while the sequence card is being placed: that isn't being stuck.
   cantPlay: { ...stuckExplodes(), allowed: (_uid, _hand, { state, noLegalMove }) => noLegalMove && !state.choosing },
