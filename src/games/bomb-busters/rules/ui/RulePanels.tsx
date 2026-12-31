@@ -776,6 +776,7 @@ export function NobleWiresPanel({ game, uid, roomCode, hand, requestPick }: Rule
     <div className="bb-rule-panel">
       <span className="bb-label">Number card</span>
       <NumberCard value={state.done ? "✓" : state.value} state={state.done ? "done" : "current"} />
+      {!state.done && state.discarded != null && <span className="bb-muted">New card: the {state.discarded} was discarded at the end of the round</span>}
       {!state.done && (
         <span className="bb-muted">
           Number deck: {state.deck.length} card{state.deck.length === 1 ? "" : "s"} left

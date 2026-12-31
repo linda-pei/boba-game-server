@@ -18,6 +18,8 @@ export interface NobleWiresState {
   done: boolean;
   /** Number cards dealt after the identify, still to be turned into info tokens. */
   dealt: Record<string, number[]>;
+  /** The number card discarded at the end of the last round, so the change is easy to see. */
+  discarded?: number | null;
 }
 
 const stateOf = (game: BBGame) => game.ruleState.nobleWires as NobleWiresState;
@@ -76,6 +78,6 @@ export const nobleWires: MissionRule<Record<string, never>, NobleWiresState> = {
     const deck = state.deck.slice(at + 1);
     const skipped = at > 0 ? ` (${state.deck.slice(0, at).join(", ")} skipped: already partly cut)` : "";
     const text = `🗑️ End of the round: the ${state.value} number card is discarded. The new number card is ${value}${skipped}; ${deck.length} left in the deck.`;
-    return { game: addLog(game, text), state: { ...state, value, deck } };
+    return { game: addLog(game, text), state: { ...state, value, deck, discarded: state.value } };
   },
 };
