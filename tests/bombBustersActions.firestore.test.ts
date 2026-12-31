@@ -191,6 +191,19 @@ describe("Dual Cut, end to end", () => {
     expect(herringLog).not.toContain(String(herring.hands[target].flat()[miss.slot].sortKey) + ".");
   });
 
+  it("39: the action that ends a round is logged before the end-of-round discard", async () => {
+    // Captain "a" played; it's "b"'s turn, the last of the round.
+    const built = build(39, ["a", "b"], 7, (b) => ({ ...b, game: { ...b.game, turn: b.game.playerOrder[1] } }));
+    const [captain, last] = built.game.playerOrder;
+    await seat(built);
+    const { value, slot } = missFor(built.hands[last], built.hands[captain]);
+    await as(last, () => actions.declareDualCut(roomCode, last, captain, [slot], value));
+    await as(captain, () => actions.resolveDualCutAsTarget(roomCode, captain));
+    const log = (await readGame()).log.map((entry) => entry.text);
+    expect(log.at(-2)).toMatch(/^❌/);
+    expect(log.at(-1)).toMatch(/End of the round/);
+  });
+
   it("the Double Detector can't name yellow (FAQ)", async () => {
     const built = build(4, ["a", "b", "c"], 5);
     const holder = ["a", "b", "c"].find((uid) => find(built.hands[uid], (wire) => wire.color === "yellow") !== -1)!;

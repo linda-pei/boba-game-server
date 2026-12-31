@@ -759,6 +759,7 @@ describe("missions 31–42", () => {
     expect((game.ruleState.nobleWires as NobleWiresState).deck).toHaveLength(7);
     const replaced = game.ruleState.nobleWires as NobleWiresState;
     expect(replaced.value).toBe(state.deck[0]);
+    expect(replaced.discarded).toBe(state.value);
     expect(game.log.at(-1)?.text).toMatch(new RegExp(`the ${state.value} number card is discarded. The new number card is ${state.deck[0]}`));
     ["a", "b", "c"].forEach((uid) =>
       built.hands[uid].flat().forEach((wire, index) => {

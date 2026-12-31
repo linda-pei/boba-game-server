@@ -384,7 +384,7 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
 
     if (outcome.result === "explode") {
       if (game.stabilized) {
-        transaction.set(gameRef, addLog(finishTurnWithRules(game, pending.by), `🛡️ The Stabilizer held: ${mention(pending.by)} hit a red wire, but the bomb didn't explode.`));
+        transaction.set(gameRef, finishTurnWithRules(addLog(game, `🛡️ The Stabilizer held: ${mention(pending.by)} hit a red wire, but the bomb didn't explode.`), pending.by));
       } else {
         const lost = revealOnLoss(transaction, handRef, hand, loseMission(game, "A red wire was cut."), uid, pending.slots);
         transaction.set(gameRef, addLog(lost, `💥 ${mention(pending.by)} cut a red wire.`));
@@ -451,7 +451,7 @@ export async function resolveDualCutAsTarget(roomCode: string, uid: string, choi
       : wrong.phase === "mission-lost"
         ? `💥 ${guessed}, but ${actual}. The detonator reached the skull.`
         : `❌ ${guessed}, but ${actual}.`;
-    transaction.set(gameRef, addLog(finishTurnWithRules(revealOnLoss(transaction, handRef, hand, wrong, uid, pending.slots), pending.by), text));
+    transaction.set(gameRef, finishTurnWithRules(addLog(revealOnLoss(transaction, handRef, hand, wrong, uid, pending.slots), text), pending.by));
     return { status: "done" };
   });
 }
@@ -476,7 +476,7 @@ export async function completeOwnCut(roomCode: string, uid: string, choice?: num
         return { status: "done" };
       }
       transaction.update(handRef, { stands: wrapHand(cutInHand(hand, slot)) });
-      transaction.set(gameRef, addLog(finishTurnWithRules(cutWithRules(game, uid, slot, wires[slot]), uid), `🔄 ${mention(uid)}'s flipped wire was a ${describeDeclared(pending.declared)}!`));
+      transaction.set(gameRef, finishTurnWithRules(addLog(cutWithRules(game, uid, slot, wires[slot]), `🔄 ${mention(uid)}'s flipped wire was a ${describeDeclared(pending.declared)}!`), uid));
       return { status: "done" };
     }
     const options = wires.flatMap((wire, index) =>
@@ -526,7 +526,7 @@ export async function soloCut(roomCode: string, uid: string, declared: BBDeclare
       next = cutWithRules(next, uid, slot, wires[slot]);
     });
     transaction.update(handRef, { stands: wrapHand(nextHand) });
-    transaction.set(gameRef, addLog(finishTurnWithRules(next, uid), `✂️ ${mention(uid)} solo-cut ${indices.length} × ${describeDeclared(declared)}.`));
+    transaction.set(gameRef, finishTurnWithRules(addLog(next, `✂️ ${mention(uid)} solo-cut ${indices.length} × ${describeDeclared(declared)}.`), uid));
   });
 }
 
@@ -547,7 +547,7 @@ export async function revealRedWires(roomCode: string, uid: string): Promise<voi
       next = cutWithRules(next, uid, slot, wire);
     });
     transaction.update(handRef, { stands: wrapHand(nextHand) });
-    transaction.set(gameRef, addLog(finishTurnWithRules(next, uid), `🟥 ${mention(uid)} revealed their red wires.`));
+    transaction.set(gameRef, finishTurnWithRules(addLog(next, `🟥 ${mention(uid)} revealed their red wires.`), uid));
   });
 }
 
@@ -858,7 +858,7 @@ async function declareGroupCut(roomCode: string, uid: string, picks: WirePick[],
     const others = picks.filter((pick) => pick.uid !== uid);
     const log = spec.startLog(uid, picks);
     if (others.length === 0) {
-      transaction.set(gameRef, addLog(finishTurnWithRules(next, uid), log));
+      transaction.set(gameRef, finishTurnWithRules(addLog(next, log), uid));
       return;
     }
     const pendingAction: BBPendingAction =
@@ -910,7 +910,7 @@ export async function resolveGroupCutAsOwner(roomCode: string, uid: string): Pro
     const confirmed = [...pending.confirmed, uid];
     const owners = new Set(pending.picks.map((pick) => pick.uid));
     if (confirmed.length >= owners.size) {
-      transaction.set(gameRef, addLog(finishTurnWithRules({ ...next, pendingAction: null }, pending.by), spec.doneLog));
+      transaction.set(gameRef, finishTurnWithRules(addLog({ ...next, pendingAction: null }, spec.doneLog), pending.by));
     } else {
       transaction.set(gameRef, { ...next, pendingAction: { ...pending, confirmed } });
     }
@@ -1008,7 +1008,7 @@ export async function skipPickTurn(roomCode: string, uid: string): Promise<void>
     if ((game.ruleState.pickNumber as PickNumberState | undefined)?.current != null) throw new Error("You already flipped a card: cut it.");
     if (playableNumbers(game, hand).length > 0) throw new Error("You can cut one of the face-up numbers.");
     if (canRevealRed(hand, deadlyCheck(game))) throw new Error("You only hold red wires: Reveal them instead.");
-    transaction.set(gameRef, addLog(finishTurnWithRules(game, uid), `⏭️ ${mention(uid)} holds none of the face-up numbers and skips their turn.`));
+    transaction.set(gameRef, finishTurnWithRules(addLog(game, `⏭️ ${mention(uid)} holds none of the face-up numbers and skips their turn.`), uid));
   });
 }
 
@@ -1073,7 +1073,8 @@ export async function declareCantPlay(roomCode: string, uid: string): Promise<vo
     if (game.phase !== "playing" || game.turn !== uid || game.pendingAction || game.pendingSwap) throw new Error("It's not your turn.");
     if (!cantPlayOption(game, uid, hand)) throw new Error("You can still play.");
     const result = applyCantPlay(game, uid, hand);
-    transaction.set(gameRef, addLog(result.endTurn ? finishTurnWithRules(result.game, uid) : result.game, result.log));
+    const logged = addLog(result.game, result.log);
+    transaction.set(gameRef, result.endTurn ? finishTurnWithRules(logged, uid) : logged);
   });
 }
 
@@ -1147,13 +1148,13 @@ export async function resolveTripwireAsTarget(roomCode: string, uid: string): Pr
       transaction.update(handRef, { stands: wrapHand(cutInHand(hand, pending.slot)) });
       const cut = cutWithRules(game, uid, pending.slot, wire);
       const next = { ...cut, dial: rewindForTripwire(cut), pendingAction: null };
-      transaction.set(gameRef, addLog(finishTurnWithRules(next, pending.by), `🪤 ${mention(pending.by)} found ${mention(uid)}'s tripwire! The detonator moves back.`));
+      transaction.set(gameRef, finishTurnWithRules(addLog(next, `🪤 ${mention(pending.by)} found ${mention(uid)}'s tripwire! The detonator moves back.`), pending.by));
       return;
     }
     const token = ruleInfoToken(game, wire, standOf(hand, pending.slot));
     const marked = token ? placeInfoToken(game, uid, pending.slot, token) : game;
     const wrong = advanceDial({ ...marked, pendingAction: null });
     const text = wrong.phase === "mission-lost" ? `💥 ${mention(uid)}'s wire was a ${describeWire(wire)}, not a tripwire. The detonator reached the skull.` : `❌ ${mention(uid)}'s wire was a ${describeWire(wire)}, not a tripwire.`;
-    transaction.set(gameRef, addLog(finishTurnWithRules(revealOnLoss(transaction, handRef, hand, wrong, uid, [pending.slot]), pending.by), text));
+    transaction.set(gameRef, finishTurnWithRules(addLog(revealOnLoss(transaction, handRef, hand, wrong, uid, [pending.slot]), text), pending.by));
   });
 }
